@@ -17,7 +17,7 @@ const rgba=Uint8ClampedArray.from([13,27,88,255,230,2,45,255]);assert.equal(pack
 // Exercise the actual selection handler and generation gate with a stubbed DOM.
 const buttons=[3,7,15,31].map(n=>({dataset:{neuralSamples:String(n)},setAttribute(k,v){this[k]=v}}));
 const qualityButtons=[192,256,384,512,768].map(n=>({dataset:{neuralQuality:String(n)},setAttribute(k,v){this[k]=v}}));
-const elements=Object.fromEntries(['neuralPlan','useNeural','generateNeural','clearNeural','neuralNote','neuralLab','neuralTemporal','neuralLabStatus'].map(id=>[id,{}]));
+const elements=Object.fromEntries(['neuralPlan','useNeural','generateNeural','clearNeural','neuralNote','neuralLab','neuralTemporal','neuralLabStatus','prepareMotion','neuralMotion','neuralMotionStatus'].map(id=>[id,{}]));
 const uiState={exporting:false},ns={active:false,quality:256,samples:7,clips:new Map(),draw:null};
 const choose=new Function('state','neuralState','document','$','window','neuralPlan','findNeuralClip','stop','render','status','resetFeedback','busy','neuralLabProgram',
  js.slice(js.indexOf('function refreshNeuralUI('),js.indexOf('function neuralBracket('))+
@@ -47,6 +47,25 @@ assert.deepEqual(atlasFns.resizePackedRGB(Uint8Array.from([0,10,20,200,210,220])
 console.log('PASS: neural atlas layouts respect texture/byte caps, RGB resize is bilinear, and each tile gutter replicates its own edges.');
 const bracket=new Function('clamp',js.slice(js.indexOf('function neuralBracket('),js.indexOf('function drawNeural('))+';return neuralBracket')((x)=>Math.min(1,Math.max(0,x)));
 assert.deepEqual(bracket(7,0),{lo:0,hi:1,blend:0});assert.deepEqual(bracket(7,1),{lo:7,hi:8,blend:1});assert.deepEqual(bracket(7,.5),{lo:4,hi:5,blend:0});
+const mf=require('./microflow-worker.js'),w=96,h=96;
+const field=(x,y)=>Math.max(0,Math.min(255,128+70*Math.sin(x*.43+y*.21)+50*Math.cos(y*.39-x*.27)));
+const texture=(dx,dy)=>Uint8Array.from({length:w*h},(_,i)=>field(i%w-dx,Math.floor(i/w)-dy));
+const moving=mf.analyze([texture(0,0),texture(6,-3),texture(12,-6)],w,h);
+const same=mf.analyze([texture(0,0),texture(0,0)],w,h);
+assert(same.data.every(x=>x===128),'static frames must encode zero motion');
+assert.equal(moving.count,2);assert.equal(moving.data.byteLength,moving.width*moving.height*4);
+const vals=Array.from({length:4},()=>[]);
+for(let y=4;y<12;y++)for(let x=4;x<12;x++){
+ const j=((y+1)*moving.width+x+1)*4;
+ for(let k=0;k<4;k++)vals[k].push((moving.data[j+k]-128)/127*moving.range*(k%2?h:w));
+}
+const med=vals.map(a=>a.sort((a,b)=>a-b)[a.length>>1]);
+for(let k=0;k<4;k++)assert(Math.abs(med[k]-[6,-3,-6,3][k])<.8,med);
+const validate=new Function(js.slice(js.indexOf('function validateMotion('),js.indexOf('function drawNeuralLab('))+';return validateMotion')();
+const mapped=validate({...moving,data:moving.data.buffer},2);assert.equal(mapped.data.length,moving.data.length);
+assert.throws(()=>validate({...moving,count:1,data:moving.data.buffer},2));
+assert(mf.packIntervals(Array.from({length:32},()=>({f:new Float32Array(512),r:new Float32Array(512)}))).data.byteLength*12<1024*1024);
+console.log('PASS: real micro-flow estimator recovers 6px/-3px translation in both directions, identical frames are exact zero; packed maps stay compact',med);
 const workerSource=fs.readFileSync(path.join(__dirname,'neural-worker.js'),'utf8');
 const core=new Function(workerSource.slice(workerSource.indexOf('function padRgb('),workerSource.indexOf('function message('))+';return {padRgb,cropRgb}')();
 const a=new Uint8ClampedArray([10,20,30,255,80,90,100,255]),p=core.padRgb(a,2,1);
@@ -80,5 +99,11 @@ function request(type,payload,transfer,onFrame){return new Promise((resolve,reje
  const mid=new Uint8ClampedArray(generated[Math.floor(count/2)].pixels);let distance=0;for(let i=0;i<mid.length;i+=4){distance+=Math.abs(mid[i]-(sourceA[i]+sourceB[i])*.5);assert.equal(mid[i+3],255)}
  assert(distance>10000,'neural result unexpectedly equals a dissolve');
  assert.notDeepEqual(new Uint8ClampedArray(generated[0].pixels),new Uint8ClampedArray(generated[count-1].pixels));
+ const luma=rgba=>Uint8Array.from({length:width*height},(_,i)=>rgba[4*i]);
+ const motionFrames=[sourceA,...generated.map(d=>new Uint8ClampedArray(d.pixels)),sourceB].map(luma);
+ // The motion worker requires even dimensions, so crop one row and column for the real-RIFE fixture.
+ const mw=width-1,mh=height-1,cropped=motionFrames.map(a=>Uint8Array.from({length:mw*mh},(_,i)=>a[Math.floor(i/mw)*width+i%mw]));
+ const actualMotion=mf.analyze(cropped,mw,mh);assert.equal(actualMotion.count,count+1);assert(actualMotion.data.some(v=>v!==128));
+ console.log('PASS: motion estimator processed the actual RIFE-generated frames and both originals.');
  console.log('PASS: actual RIFE WebAssembly worker generated '+count+' distinct neural frames, cropped from 96×96 to 93×65; midpoint differs from ordinary crossfade by',Math.round(distance),'RGB-channel units.');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>worker.terminate());

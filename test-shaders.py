@@ -169,7 +169,7 @@ print('PASS: source luminance gates dark and bright areas independently')
 # The optional neural lab shader shares the true clock functions but samples all RIFE slices spatially.
 p=programs['neuralAtlasBody'];use(p)
 a=al(p,b'p');ea(a);ap(a,2,0x1406,0,0,None)
-for n,i in [('a',0),('b',1),('spectrumAtlas',6),('paintMask',7)]:u1i(loc(p,n.encode()),i)
+for n,i in [('a',0),('b',1),('fa',2),('spectrumAtlas',6),('paintMask',7)]:u1i(loc(p,n.encode()),i)
 for n,val in [('mode',7),('curl',0),('chaos',0),('stretch',0),('drift',0),('blocks',0),('chroma',0),('spectral',0),('seed',13),('aspect',1),('edgeMode',0),('maskMode',0),('maskAmount',1),('maskClockMode',0),('maskDensity',10),('maskDepth',3),('maskAngle',0),('maskOffset',0),('maskFeather',0),('maskInvert',0),('nCount',3),('nCols',2),('nRows',2),('nTileW',8),('nTileH',8),('nGutter',2),('nReverse',0),('nTemporal',0)]:
  u1f(loc(p,n.encode()),val)
 # 8x8 interiors plus two-pixel gutters, fourth slot intentionally hostile.
@@ -203,3 +203,30 @@ painted=lab_pixels(.5)
 assert tuple(painted[:3])==(120,100,80) and tuple(painted[7*4:7*4+3])==(40,20,10)
 assert tuple(painted[3*4:3*4+3])==(0,255,0)
 print('PASS: Hilbert and painted clocks route real RIFE slice times and preserve exact local/global endpoints')
+
+
+# 8-pixel moving stripe: true halfway frame should shift exactly one pixel, not double-expose.
+# Three key samples: endpoint A (x=1,2), interior (x=3,4), endpoint B (x=5,6).
+def stripe(start):
+ return [c for y in range(8) for x in range(8) for c in ([255,255,255,255] if start<=x<start+2 else [0,0,0,255])]
+bind_base(0,0,8,8,stripe(1));bind_base(1,1,8,8,stripe(5))
+tile=[]
+for y in range(12):
+ for x in range(12):
+  j=min(7,max(0,x-2));tile.extend([255,255,255,255] if 3<=j<5 else [0,0,0,255])
+bind_base(4,6,12,12,tile)
+# Synthetic constant 2px forward and backward displacement in both motion intervals.
+# Each 1x1 field has a one-pixel gutter; two intervals are neighboring 3x3 cells.
+bind_base(2,2,6,3,[255,128,1,128]*18)
+for n,val in [('maskMode',0),('maskAmount',0),('curl',0),('chaos',0),('stretch',0),('drift',0),('blocks',0),('chroma',0),('spectral',0),('nTemporal',0),('nCount',1),('nCols',1),('nRows',1),('nTileW',8),('nTileH',8),('nGutter',2),('nReverse',0),('nFlowGrid',1),('nFlowGutter',1),('nFlowCols',2),('nFlowRows',1),('nFlowRange',.25),('edgeMode',0),('nMotion',0)]:set_mask(n,val)
+target=stripe(2)
+blend=lab_pixels(.25)
+set_mask('nMotion',1)
+warped=lab_pixels(.25)
+def mse(p,target):return sum((p[i]-target[i])**2 for i in range(0,len(p),4))/64
+assert mse(warped,target)<mse(blend,target)*.1,(mse(warped,target),mse(blend,target),warped[0:32])
+assert lab_pixels(0)==stripe(1) and lab_pixels(.5)==stripe(3) and lab_pixels(1)==stripe(5)
+# Reverse atlas indices and swap the displacement directions, without negating them.
+bind_base(0,0,8,8,stripe(5));bind_base(1,1,8,8,stripe(1));set_mask('nReverse',1)
+assert lab_pixels(.75)==warped
+print('PASS: micro-warp GPU reduces moving-stripe midpoint MSE from',round(mse(blend,target),2),'to',round(mse(warped,target),2),'; exact samples and reversed playback preserved')
