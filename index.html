@@ -125,13 +125,14 @@
 <div class="split"><div class="field"><label for="resolution">Long edge</label><select id="resolution"><option value="720">720 px</option><option value="1080" selected>1080 px</option><option value="1440">1440 px</option></select></div><div class="field"><label for="fps">Frame rate</label><select id="fps"><option value="24">24 FPS</option><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select></div></div>
 <div class="field"><label for="bitrate">Bitrate</label><select id="bitrate"><option value="8000000">8 Mbps</option><option value="16000000" selected>16 Mbps</option><option value="24000000">24 Mbps</option></select></div>
 <div class="field"><label for="format">Format</label><select id="format"></select></div>
-<button class="primary full" id="renderVideo">Record video</button>
-<button class="full" id="cancelExport" style="display:none;margin-top:8px">Cancel recording</button>
-<p id="exportInfo" class="hint">Real-time canvas recording; smoothness depends on the browser and device. MP4 is offered only if the browser can actually encode it.</p>
+<button class="primary full" id="renderVideo">Export video</button>
+<button class="full" id="cancelExport" style="display:none;margin-top:8px">Cancel export</button>
+<p id="exportInfo" class="hint">Checking offline and live video encoders for these settings…</p>
 </div>
 </section>
 </div><div class="footer">Your pictures and processing stay on this device. No model credits or cloud uploads.</div>
 </main>
+<script src="offline-export.js"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), canvas=$('canvas'), clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
@@ -651,16 +652,16 @@ function render(time=state.time){
  if(neuralState.active){
   const clip=findNeuralClip(a,b);
   if(clip){if(neuralLabProgram&&(neuralState.lab||neuralState.crisp>0||(clip.clip.motion&&neuralState.motion>0)||(clip.clip.motion?.transport&&neuralState.detail>0)))labClip=clip;else{drawNeural(a,b,curve(clamp(seg.t)),clip);return}}
-  else{neuralState.active=false;neuralState.draw=null;status('Neural sequence changed: generate missing transitions to re-enable neural playback.');refreshNeuralUI()}
+  else{if(recording?.offline)throw Error('A neural transition is missing. Generate all transitions before exporting.');neuralState.active=false;neuralState.draw=null;status('Neural sequence changed: generate missing transitions to re-enable neural playback.');refreshNeuralUI()}
  }
  const active=(!neuralState.active||neuralState.lab)&&!!fbProgram&&state.feedback.amount>0&&state.frames.length>1,signature=active?feedbackKey():'';
  if(active&&fbValid&&signature===fbSignature&&time===fbLastTime&&fbWidth===out.width&&fbHeight===out.height)return;
  const renderBase=()=>labClip?drawNeuralLab(a,b,curve(clamp(seg.t)),labClip):renderPair(a,b,seg.t);
  try{renderBase()}catch(e){
-  if(!labClip)throw e;
+  if(!labClip||recording?.offline)throw e;
   console.warn('Neural Lab unavailable for this pair',e);neuralState.lab=false;neuralState.motion=0;neuralState.crisp=0;neuralState.detail=0;for(const id of ['neuralMotion','neuralCrisp','neuralDetail']){$(id).value=0;$(id+'Value').textContent='0.00'}neuralState.draw=null;currentPair=null;resetFeedback();refreshNeuralUI();drawNeural(a,b,curve(clamp(seg.t)),labClip);status('Neural Lab atlas could not render: '+e.message+'. Pure RIFE preserved.');return;
  }
- if(active){try{applyFeedback(time,seg.t,signature)}catch(e){console.warn('Feedback stopped',e);fbProgram=null;resetFeedback();refreshFeedbackAvailability();renderBase();status('Feedback unavailable on this device. Base morph preserved.')}}else resetFeedback();
+ if(active){try{applyFeedback(time,seg.t,signature)}catch(e){if(recording?.offline)throw e;console.warn('Feedback stopped',e);fbProgram=null;resetFeedback();refreshFeedbackAvailability();renderBase();status('Feedback unavailable on this device. Base morph preserved.')}}else resetFeedback();
 }
 function renderPair(a,b,phase,settings=state.settings){
  neuralState.draw=null;const key=pairKey(a,b);
@@ -669,13 +670,13 @@ function renderPair(a,b,phase,settings=state.settings){
  if(gl){if(state.mask.type==='painted')uploadPaintMask();gl.viewport(0,0,out.width,out.height);gl.useProgram(program);const vals={t,strength:s.strength,soft:s.blend,curl:s.curl,chaos:s.chaos,stretch:s.stretch,drift:s.drift,blocks:s.blocks,chroma:s.chromatic,spectral:s.spectral,seed:s.seed,mode:['flow','mosaic','vortex','crossfade','rank','voronoi','fourier'].indexOf(s.engine),aspect:state.aspect,edgeMode:['locked','mirror','raw'].indexOf(s.edge),plateDensity:s.plateDensity,plateSpin:s.plateSpin,frequencyMix:s.frequencyMix,frequencyDetail:s.frequencyDetail,...engineData,...maskUniforms()};for(const [name,val] of Object.entries(vals))gl.uniform1f(uniforms[name],val);gl.drawArrays(gl.TRIANGLES,0,6)}
  else {fallback.globalAlpha=1;fallback.drawImage(currentPair.a,0,0,out.width,out.height);if(currentPair.b){fallback.globalAlpha=t;fallback.drawImage(currentPair.b,0,0,out.width,out.height);fallback.globalAlpha=1}}
 }
-function refreshTransport(){state.duration=total();state.time=clamp(state.time,0,state.duration);$('clock').textContent=(neuralState.active?(neuralState.lab?'RIFE Lab · ':'RIFE · '):'')+state.time.toFixed(2)+' / '+state.duration.toFixed(2)+' s';$('scrub').value=state.duration?state.time/state.duration:0;$('play').disabled=state.frames.length<2||state.exporting;$('play').textContent=state.playing?'❚❚':'▶';$('empty').style.display=state.frames.length?'none':'grid';$('renderVideo').disabled=state.frames.length<2||state.exporting||!formats.length;$('still').disabled=!state.frames.length||state.exporting;refreshRecursion();refreshPaintOverlay();refreshNeuralUI()}
+function refreshTransport(){state.duration=total();state.time=clamp(state.time,0,state.duration);$('clock').textContent=(neuralState.active?(neuralState.lab?'RIFE Lab · ':'RIFE · '):'')+state.time.toFixed(2)+' / '+state.duration.toFixed(2)+' s';$('scrub').value=state.duration?state.time/state.duration:0;$('play').disabled=state.frames.length<2||state.exporting;$('play').textContent=state.playing?'❚❚':'▶';$('empty').style.display=state.frames.length?'none':'grid';$('renderVideo').disabled=state.frames.length<2||state.exporting||!formats.length||formatProbe;$('still').disabled=!state.frames.length||state.exporting;refreshRecursion();refreshPaintOverlay();refreshNeuralUI()}
 function stop(){state.playing=false;refreshTransport()}
 function invalidate(){cached.clear();flowCache.clear();rankCache.clear();spectrumCache.clear();currentPair=null;resetFeedback()}
 function jump(t){state.time=clamp(t,0,total());resetFeedback();render();refreshTransport()}
 function startOf(i){return state.frames.slice(0,i).reduce((s,f)=>s+f.duration,0)}
 function select(i){state.selected=clamp(i,0,Math.max(0,state.frames.length-1));renderTimeline();jump(startOf(state.selected))}
-function renderTimeline(){$('count').textContent=state.frames.length;$('timeline').replaceChildren();for(const [i,f] of state.frames.entries()){const el=document.createElement('div');el.className='frame'+(i===state.selected?' selected':'');el.draggable=true;const img=document.createElement('img');img.src=f.thumb;img.alt=f.name;img.onclick=()=>{stop();select(i)};const info=document.createElement('div');info.className='frame-info';const label=document.createElement('span');label.className='frame-name';label.textContent=(i+1)+' · '+f.duration.toFixed(2)+'s · '+f.name;const actions=document.createElement('div');actions.className='frame-actions';
+function renderTimeline(){$('count').textContent=state.frames.length;$('timeline').replaceChildren();for(const [i,f] of state.frames.entries()){const el=document.createElement('div');el.className='frame'+(i===state.selected?' selected':'');el.draggable=true;const img=document.createElement('img');img.src=f.thumb;img.alt=f.name;img.onclick=()=>{if(state.exporting)return;stop();select(i)};const info=document.createElement('div');info.className='frame-info';const label=document.createElement('span');label.className='frame-name';label.textContent=(i+1)+' · '+f.duration.toFixed(2)+'s · '+f.name;const actions=document.createElement('div');actions.className='frame-actions';
  for(const [icon,name,act] of [['←','Move earlier',()=>move(i,i-1)],['→','Move later',()=>move(i,i+1)],['×','Remove',()=>remove(i)]]){const k=document.createElement('button');k.textContent=icon;k.title=name;k.setAttribute('aria-label',name+' '+f.name);k.disabled=(name==='Move earlier'&&i===0)||(name==='Move later'&&i===state.frames.length-1);k.onclick=act;actions.append(k)}
  info.append(label,actions);el.append(img,info);el.ondragstart=e=>e.dataTransfer.setData('text/plain',String(i));el.ondragover=e=>e.preventDefault();el.ondrop=e=>{e.preventDefault();e.stopPropagation();if(!e.dataTransfer.files.length){const x=Number(e.dataTransfer.getData('text/plain'));if(Number.isInteger(x))move(x,i)}};$('timeline').append(el)}
  const f=state.frames[state.selected];$('duration').disabled=!f;$('duration').value=f?.duration||2;$('durationValue').textContent=(f?.duration||2).toFixed(2)+' s';refreshTransport()}
@@ -695,7 +696,7 @@ $('add').onclick=()=>$('files').click();$('files').onchange=e=>addFiles(e.target
 $('duration').oninput=e=>{const f=state.frames[state.selected];if(!f||state.exporting)return;f.duration=Math.max(.0625,Math.round(Number(e.target.value)*16)/16);e.target.value=f.duration;$('durationValue').textContent=f.duration.toFixed(2)+' s';state.duration=total();refreshTransport()};$('duration').onchange=()=>{renderTimeline();jump(state.time)}
 $('allDuration').onclick=()=>{if(state.exporting)return;const d=state.frames[state.selected]?.duration;if(!d)return;state.frames.forEach(f=>f.duration=d);renderTimeline();jump(state.time)}
 $('reverse').onclick=()=>{if(!state.exporting){state.frames.reverse();select(0)}}
-for(const k of ['cycle','curve','aspect','fit'])$(k).onchange=e=>{if(state.exporting)return;stop();state[k]=k==='aspect'?Number(e.target.value):e.target.value;if(k==='aspect'||k==='fit'){invalidate();resize()}jump(state.time)}
+for(const k of ['cycle','curve','aspect','fit'])$(k).onchange=e=>{if(state.exporting)return;stop();state[k]=k==='aspect'?Number(e.target.value):e.target.value;if(k==='aspect'||k==='fit'){invalidate();resize()}jump(state.time);if(k==='aspect')refreshExportFormats()}
 $('scrub').oninput=e=>{if(!state.exporting){stop();jump(Number(e.target.value)*total())}};$('rewind').onclick=()=>{if(!state.exporting){stop();jump(0)}};
 $('play').onclick=()=>{if(state.frames.length<2||state.exporting)return;if(state.playing)stop();else{if(state.time>=total())jump(0);state.playing=true;lastTime=performance.now();refreshTransport()}};
 function tick(now){if(state.playing&&!state.exporting){const dt=Math.min(.15,(now-lastTime)/1000);lastTime=now;let t=state.time+dt,d=total();if(t>=d){if(state.cycle==='once'){state.time=d;stop()}else state.time=t%d}else state.time=t;render();refreshTransport()}requestAnimationFrame(tick)}
@@ -712,20 +713,60 @@ const presets={clean:{},viscous:{engine:'vortex',strength:1.5,curl:1.2,stretch:.
 for(const btn of document.querySelectorAll('[data-preset]'))btn.onclick=()=>{if(state.exporting)return;state.settings={...DEFAULT,...presets[btn.dataset.preset],edge:state.settings.edge};syncSliders();status(btn.textContent.trim().split(/\n/)[0]+' loaded.')}
 $('mutate').onclick=()=>{if(state.exporting)return;for(const k of abuse){const [,lo,hi,step]=defs[k];state.settings[k]=k==='seed'?1+Math.floor(Math.random()*999):Math.round((lo+Math.random()*(hi-lo)*.75)/step)*step}state.settings.curl=Math.random()*1.6;state.settings.strength=.65+Math.random()*1.8;syncSliders();status('Mutation '+state.settings.seed+' applied.')}
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{for(const t of document.querySelectorAll('[data-tab]'))t.classList.toggle('active',t===b);for(const p of document.querySelectorAll('.panel'))p.classList.toggle('active',p.id===b.dataset.tab);refreshPaintOverlay()}
-const types=[['video/mp4;codecs=avc1.42E01E','MP4 (H.264)'],['video/mp4','MP4'],['video/webm;codecs=vp9','WebM (VP9)'],['video/webm;codecs=vp8','WebM (VP8)'],['video/webm','WebM']];const formats=typeof MediaRecorder!=='undefined'&&out.captureStream?types.filter(([mime])=>MediaRecorder.isTypeSupported(mime)):[];
-for(const [mime,label] of formats){const option=document.createElement('option');option.value=mime;option.textContent=label;$('format').append(option)}if(!formats.length){$('format').innerHTML='<option>Unavailable on this browser</option>';$('exportInfo').textContent='This browser cannot record canvas video. PNG export is still available.'}
+const types=[['video/mp4;codecs=avc1.42E01E','Live · MP4 (H.264)'],['video/mp4','Live · MP4'],['video/webm;codecs=vp9','Live · WebM (VP9)'],['video/webm;codecs=vp8','Live · WebM (VP8)'],['video/webm','Live · WebM']];
+const liveFormats=typeof MediaRecorder!=='undefined'&&out.captureStream?types.filter(([mime])=>MediaRecorder.isTypeSupported(mime)):[];
+let formats=[],formatProbe=false,formatRevision=0;
+function exportInfo(){
+ const selected=$('format').value,offline=selected.startsWith('offline:');
+ $('renderVideo').textContent=offline?'Render & save video':'Record live video';
+ let detail=offline?'Frame-by-frame export: every frame has a fixed timestamp. Slower rendering does not shorten the clip. Feedback starts clean at frame 1. Local compressed-video limit: 192 MiB.':formats.length?'Real-time recorder fallback: rendering speed affects smoothness and frames may be dropped.':'No supported video encoder at these settings. Try a smaller resolution or another browser; PNG export still works.';
+ $('exportInfo').textContent=formatProbe?'Checking encoders for these settings…':detail;
+}
+async function refreshExportFormats(){
+ const rev=++formatRevision,previous=$('format').value,[w,h]=sizeFor(Number($('resolution').value)),fps=Number($('fps').value),rate=Number($('bitrate').value);
+ formatProbe=true;$('renderVideo').disabled=true;$('format').disabled=true;exportInfo();
+ const choices=window.OfflineExport?await Promise.all(['mp4','webm'].map(kind=>OfflineExport.supported(kind,w,h,fps,rate))):[false,false];
+ if(rev!==formatRevision)return;
+ formats=[...(choices[0]?[['offline:mp4','Offline · MP4 (H.264)']]:[]),...(choices[1]?[['offline:webm','Offline · WebM (VP8)']]:[]),...liveFormats];
+ $('format').replaceChildren();
+ for(const [value,label] of formats){const option=document.createElement('option');option.value=value;option.textContent=label;$('format').append(option)}
+ if(!formats.length){const option=document.createElement('option');option.value='';option.textContent='Unavailable on this browser';$('format').append(option)}
+ else if(formats.some(([value])=>value===previous))$('format').value=previous;
+ formatProbe=false;$('format').disabled=state.exporting||!formats.length;exportInfo();refreshTransport();
+}
+for(const id of ['resolution','fps','bitrate'])$(id).onchange=refreshExportFormats;
+$('format').onchange=exportInfo;
 function download(blob,name){const link=document.createElement('a'),url=URL.createObjectURL(blob);link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 $('still').onclick=()=>{if(!state.frames.length||state.exporting)return;stop();render();out.toBlob(blob=>{if(blob)download(blob,'interpolatitate-'+Date.now()+'.png')},'image/png')}
 function setLocked(on,kind="export"){state.exporting=on;for(const el of document.querySelectorAll('.control input,.control select,.control button:not([data-tab]),header button,#scrub,#rewind')){if(el.id!=='cancelExport'&&el.id!=='cancelRecursion'&&el.id!=='cancelNeural')el.disabled=on}if(!on)renderTimeline();$('cancelExport').style.display=on&&kind==='export'?'block':'none';$('cancelRecursion').style.display=on&&kind==='bake'?'block':'none';$('cancelNeural').style.display=on&&kind==='neural'?'block':'none';refreshTransport();refreshFeedbackAvailability();refreshMaskAvailability()}
-$('cancelExport').onclick=()=>{if(recording)recording.cancelled=true};
+$('cancelExport').onclick=()=>{if(recording){recording.cancelled=true;recording.abort?.();status('Cancelling export…')}};
 $('renderVideo').onclick=async()=>{
- if(state.exporting||state.frames.length<2||!formats.length)return;stop();const old=state.time,d=total(),fps=Number($('fps').value),res=Number($('resolution').value),mime=$('format').value,bitrate=Number($('bitrate').value);setLocked(true);const job={cancelled:false};recording=job;let stream,rec;
+ if(state.exporting||busy||state.frames.length<2||!formats.length||formatProbe)return;stop();const old=state.time,d=total(),fps=Number($('fps').value),res=Number($('resolution').value),mime=$('format').value,bitrate=Number($('bitrate').value);const offline=mime.startsWith('offline:');setLocked(true);const job={cancelled:false,offline,abort:null};recording=job;let stream,rec;
  try{
+ const fixed=offline?OfflineExport.plan(d,fps,state.cycle):null;
+ if(fixed&&fixed.seconds*bitrate/8>OfflineExport.MAX_BYTES)throw Error('Estimated output exceeds 192 MiB. Lower bitrate or split the sequence.');
  status('Preparing motion fields…');await new Promise(r=>setTimeout(r,35));const segments=neuralState.active?[]:getSegments();for(const [i,s] of segments.entries()){if(job.cancelled)throw Error('Cancelled');status('Preparing '+state.settings.engine+' transition '+(i+1)+' / '+segments.length+'…');await new Promise(r=>setTimeout(r,0));const a=state.frames[s.a],b=state.frames[s.b];getFlows(a,b);if(gl&&state.settings.engine==='rank')getRankFlows(a,b,state.settings.rankLocality);if(gl&&state.settings.engine==='fourier')getFourierAtlas(a,b)}
- resize(res);currentPair=null;resetFeedback();render(0);stream=out.captureStream(fps);rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:bitrate});let chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};const done=new Promise((resolve,reject)=>{rec.onstop=()=>resolve();rec.onerror=e=>reject(e.error||Error('Recording failed'))});rec.start();let start=performance.now(),frame=-1,lastProgress=-Infinity;
- await new Promise(resolve=>{function step(now){if(job.cancelled){resolve();return}const seconds=(now-start)/1000;const n=Math.min(Math.ceil(d*fps),Math.floor(seconds*fps));if(n!==frame){frame=n;state.time=Math.min(d,n/fps);render();if(now-lastProgress>=200||seconds>=d){lastProgress=now;$('clock').textContent=state.time.toFixed(2)+' / '+d.toFixed(2)+' s';$('scrub').value=d?state.time/d:0;status('Recording '+Math.floor(clamp(seconds/d)*100)+'% · '+res+' px / '+fps+' fps')}}if(seconds>=d+1/fps){resolve();return}requestAnimationFrame(step)}requestAnimationFrame(step)});
- rec.stop();await done;if(!job.cancelled){const actual=rec.mimeType||mime,blob=new Blob(chunks,{type:actual}),ext=actual.includes('mp4')?'mp4':'webm';if(!blob.size)throw Error('The browser produced an empty recording');download(blob,'interpolatitate-'+Date.now()+'.'+ext);status('Video saved as '+ext.toUpperCase()+'.')}else status('Recording cancelled.');
- }catch(e){if(rec?.state==='recording')rec.stop();status('Export: '+e.message)}finally{stream?.getTracks().forEach(t=>t.stop());recording=null;resize();currentPair=null;resetFeedback();state.time=old;setLocked(false);render()}
+ if(job.cancelled)throw Error('Cancelled');
+ resize(res);currentPair=null;neuralState.draw=null;resetFeedback();
+ if(offline){
+  const kind=mime.slice(8);
+  const blob=await OfflineExport.encode({canvas:out,p:fixed,kind,bitrate,job,render(time){
+   if(gl?.isContextLost())throw Error('WebGL context lost. Try a lower export resolution.');
+   state.time=time;render(time);
+   if(gl){const error=gl.getError();if(error!==gl.NO_ERROR)throw Error('GPU render error '+error+'. Try a smaller resolution.')}
+  },progress(done,count,finishing){
+   $('clock').textContent=state.time.toFixed(2)+' / '+d.toFixed(2)+' s';$('scrub').value=d?state.time/d:0;
+   status(finishing?'Finishing '+kind.toUpperCase()+'…':'Rendering frame '+done+' / '+count+' · '+Math.round(done/count*100)+'%');
+  }});
+  if(job.cancelled)throw Error('Cancelled');if(!blob.size)throw Error('The encoder produced an empty file');
+  download(blob,'interpolatitate-'+Date.now()+'.'+kind);
+  status('Saved '+kind.toUpperCase()+' · '+fixed.count+' frames · '+fixed.seconds.toFixed(2)+' s · '+fps+' fps.');
+  return;
+ }
+ render(0);stream=out.captureStream(fps);rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:bitrate});let chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};let liveError=null;const done=new Promise(resolve=>{rec.onstop=()=>resolve();rec.onerror=e=>{liveError=e.error||Error('Recording failed');resolve()}});rec.start();let start=performance.now(),frame=-1,lastProgress=-Infinity;
+ await new Promise((resolve,reject)=>{function step(now){if(job.cancelled||liveError){resolve();return}try{const seconds=(now-start)/1000;const n=Math.min(Math.ceil(d*fps),Math.floor(seconds*fps));if(n!==frame){frame=n;state.time=Math.min(d,n/fps);render();if(now-lastProgress>=200||seconds>=d){lastProgress=now;$('clock').textContent=state.time.toFixed(2)+' / '+d.toFixed(2)+' s';$('scrub').value=d?state.time/d:0;status('Recording '+Math.floor(clamp(seconds/d)*100)+'% · '+res+' px / '+fps+' fps')}}if(seconds>=d+1/fps){resolve();return}requestAnimationFrame(step)}catch(e){reject(e)}}requestAnimationFrame(step)});
+ if(rec.state!=='inactive')rec.stop();await done;if(liveError)throw liveError;if(!job.cancelled){const actual=rec.mimeType||mime,blob=new Blob(chunks,{type:actual}),ext=actual.includes('mp4')?'mp4':'webm';if(!blob.size)throw Error('The browser produced an empty recording');download(blob,'interpolatitate-'+Date.now()+'.'+ext);status('Video saved as '+ext.toUpperCase()+'.')}else status('Recording cancelled.');
+ }catch(e){if(rec?.state==='recording')rec.stop();status(job.cancelled?'Export cancelled.':'Export: '+e.message)}finally{stream?.getTracks().forEach(t=>t.stop());recording=null;resize();currentPair=null;resetFeedback();state.time=old;setLocked(false);$('format').disabled=!formats.length;render()}
 };
 // Each generation is a real render of its two parents, not a crossfade shortcut.
 function recursionPlan(frames,cycle,scope,selected,depth){
@@ -1240,7 +1281,7 @@ $('generateNeural').onclick=async()=>{
  }catch(e){neuralState.active=false;status(e.message==='Cancelled'?'Neural generation cancelled. Completed pairs kept.':'Neural generation failed: '+e.message)}
  finally{stopNeuralWorker(job,'Neural job ended');neuralState.job=null;resetFeedback();currentPair=null;setLocked(false);refreshNeuralUI();render()}
 };
-initPaint();resize();syncSliders();syncFeedback();syncMaskControls();renderTimeline();render();requestAnimationFrame(tick);
+initPaint();resize();syncSliders();syncFeedback();syncMaskControls();renderTimeline();render();refreshExportFormats();requestAnimationFrame(tick);
 </script>
 </body>
 </html>
