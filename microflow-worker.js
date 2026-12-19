@@ -109,20 +109,54 @@ function packIntervals(intervals){
  }
  return {data,width,height,grid:GRID,gutter:GUTTER,cols,rows,range,count};
 }
+// Follow the estimated inter-sample paths from each virtual slice to both originals.
+// These approximate maps carry endpoint detail through many small steps, rather than
+// applying an unrelated stationary texture over the whole morph.
+function composeTransport(intervals){
+ const count=intervals.length+1,cell=GRID+2*GUTTER,cols=Math.ceil(Math.sqrt(count)),rows=Math.ceil(count/cols),width=cols*cell,height=rows*cell;
+ const maps=[];let range=.008;
+ function walk(u,v,from,to){
+  let x=u,y=v;
+  if(to<from){for(let n=from-1;n>=to;n--){
+   const r=intervals[n].r,dx=flowSample(r,x,y,0),dy=flowSample(r,x,y,1);x=limit(x+dx,0,1);y=limit(y+dy,0,1);
+  }}else{for(let n=from;n<to;n++){
+   const f=intervals[n].f,dx=flowSample(f,x,y,0),dy=flowSample(f,x,y,1);x=limit(x+dx,0,1);y=limit(y+dy,0,1);
+  }}
+  return [x-u,y-v];
+ }
+ for(let n=0;n<count;n++){
+  const a=new Float32Array(GRID*GRID*4);
+  for(let y=0;y<GRID;y++)for(let x=0;x<GRID;x++){
+   const u=(x+.5)/GRID,v=(y+.5)/GRID,i=(y*GRID+x)*4;
+   const before=walk(u,v,n,0),after=walk(u,v,n,count-1);
+   a.set([...before,...after],i);
+   for(let k=0;k<4;k++)range=Math.max(range,Math.abs(a[i+k]));
+  }maps.push(a);
+ }
+ const data=new Uint8Array(width*height*4);data.fill(128);
+ for(let n=0;n<count;n++){
+  const source=maps[n],ox=(n%cols)*cell,oy=Math.floor(n/cols)*cell;
+  for(let y=0;y<cell;y++)for(let x=0;x<cell;x++){
+   const i=(limit(y-GUTTER,0,GRID-1)*GRID+limit(x-GUTTER,0,GRID-1))*4,j=((oy+y)*width+ox+x)*4;
+   for(let k=0;k<4;k++)data[j+k]=limit(Math.round(128+127*source[i+k]/range),1,255);
+  }
+ }
+ return {data,width,height,grid:GRID,gutter:GUTTER,cols,rows,range,count};
+}
 function analyze(frames,w,h,onProgress=()=>{}){
  if(!Number.isInteger(w)||!Number.isInteger(h)||w<32||h<32||w>96||h>96||w%2||h%2||frames.length<2||frames.length>33)throw Error('Invalid micro-motion input size');
  if(frames.some(a=>a.length!==w*h))throw Error('Invalid micro-motion luma frame');
  const intervals=[];
  let a=Float32Array.from(frames[0],v=>v/255);
  for(let i=1;i<frames.length;i++){const b=Float32Array.from(frames[i],v=>v/255);intervals.push(bidirectional(a,b,w,h));a=b;onProgress(i,frames.length-1)}
- return packIntervals(intervals);
+ return {...packIntervals(intervals),transport:composeTransport(intervals)};
 }
 if(typeof self!=='undefined')self.onmessage=e=>{
  const {id,type,frames,width,height}=e.data;
  try{
   if(type!=='motion')throw Error('Unknown motion request');
   const result=analyze(frames.map(b=>new Uint8Array(b)),width,height,(i,n)=>self.postMessage({id,type:'progress',message:'Analyzing inter-sample motion '+i+' / '+n+'…'}));
-  self.postMessage({id,type:'done',...result,data:result.data.buffer},[result.data.buffer]);
+  self.postMessage({id,type:'done',...result,data:result.data.buffer,transport:{...result.transport,data:result.transport.data.buffer}},[result.data.buffer,result.transport.data.buffer]);
  }catch(e){self.postMessage({id,type:'error',message:e?.message||String(e)})}
 };
-if(typeof module!=='undefined')module.exports={analyze,bidirectional,packIntervals,GRID,GUTTER};
+if(typeof module!=='undefined')module.exports={analyze,bidirectional,packIntervals,composeTransport,GRID,GUTTER};

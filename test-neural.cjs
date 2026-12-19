@@ -18,7 +18,7 @@ const rgba=Uint8ClampedArray.from([13,27,88,255,230,2,45,255]);assert.equal(pack
 const buttons=[3,7,15,31].map(n=>({dataset:{neuralSamples:String(n)},setAttribute(k,v){this[k]=v}}));
 const qualityButtons=[192,256,384,512,768].map(n=>({dataset:{neuralQuality:String(n)},setAttribute(k,v){this[k]=v}}));
 const radiusButtons=['standard','wide','extreme','auto'].map(n=>({dataset:{neuralRadius:n},setAttribute(k,v){this[k]=v}}));
-const elements=Object.fromEntries(['neuralPlan','useNeural','generateNeural','clearNeural','neuralNote','neuralLab','neuralTemporal','neuralLabStatus','prepareMotion','neuralMotion','neuralMotionStatus','neuralRadiusStatus'].map(id=>[id,{}]));
+const elements=Object.fromEntries(['neuralPlan','useNeural','generateNeural','clearNeural','neuralNote','neuralLab','neuralTemporal','neuralLabStatus','prepareMotion','neuralMotion','neuralMotionStatus','neuralRadiusStatus','neuralCrisp','neuralDetail','neuralFinishStatus'].map(id=>[id,{}]));
 const uiState={exporting:false},ns={active:false,radius:'standard',quality:256,samples:7,clips:new Map(),draw:null};
 const choose=new Function('state','neuralState','document','$','window','neuralPlan','findNeuralClip','stop','render','status','resetFeedback','busy','neuralLabProgram',
  js.slice(js.indexOf('function refreshNeuralUI('),js.indexOf('function neuralBracket('))+
@@ -64,9 +64,25 @@ for(let y=4;y<12;y++)for(let x=4;x<12;x++){
 const med=vals.map(a=>a.sort((a,b)=>a-b)[a.length>>1]);
 for(let k=0;k<4;k++)assert(Math.abs(med[k]-[6,-3,-6,3][k])<.8,med);
 const validate=new Function(js.slice(js.indexOf('function validateMotion('),js.indexOf('function drawNeuralLab('))+';return validateMotion')();
-const mapped=validate({...moving,data:moving.data.buffer},2);assert.equal(mapped.data.length,moving.data.length);
+const mapped=validate({...moving,data:moving.data.buffer,transport:{...moving.transport,data:moving.transport.data.buffer}},2);assert.equal(mapped.data.length,moving.data.length);
 assert.throws(()=>validate({...moving,count:1,data:moving.data.buffer},2));
 assert(mf.packIntervals(Array.from({length:32},()=>({f:new Float32Array(512),r:new Float32Array(512)}))).data.byteLength*12<1024*1024);
+assert.equal(moving.transport.count,3);
+assert.equal(mapped.transport.data.length,moving.transport.data.length);
+assert(mf.analyze([texture(0,0),texture(0,0)],w,h).transport.data.every(v=>v===128));
+const intervals=Array.from({length:4},()=>({f:Float32Array.from({length:512},(_,i)=>i%2?-.02:.05),r:Float32Array.from({length:512},(_,i)=>i%2?.02:-.05)}));
+const transport=mf.composeTransport(intervals);
+function atSlice(n,x=8,y=8){
+ const j=((Math.floor(n/transport.cols)*18+y+1)*transport.width+(n%transport.cols)*18+x+1)*4;
+ return Array.from(transport.data.slice(j,j+4),v=>(v-128)/127*transport.range);
+}
+for(const [n,expected] of [[0,[0,0,.2,-.08]],[2,[-.1,.04,.1,-.04]],[4,[-.2,.08,0,0]]]){
+ const d=atSlice(n);d.forEach((v,i)=>assert(Math.abs(v-expected[i])<.006,JSON.stringify({n,d,expected})));
+}
+const dense=Array.from({length:32},()=>({f:new Float32Array(512),r:new Float32Array(512)}));
+assert((mf.packIntervals(dense).data.byteLength+mf.composeTransport(dense).data.byteLength)*12<4*1024*1024);
+console.log('PASS: composed endpoint transport, zero motion, guttered packing and bounded texture-cache budget');
+
 console.log('PASS: real micro-flow estimator recovers 6px/-3px translation in both directions, identical frames are exact zero; packed maps stay compact',med);
 const workerSource=fs.readFileSync(path.join(__dirname,'neural-worker.js'),'utf8');
 const core=new Function(workerSource.slice(workerSource.indexOf('function padRgb('),workerSource.indexOf('function message('))+';return {padRgb,cropRgb,radiusSize,resizeRgbaArea,autoRadius}')();
@@ -125,7 +141,7 @@ function request(type,payload,transfer,onFrame){return new Promise((resolve,reje
  const motionFrames=[sourceA,...generated.map(d=>new Uint8ClampedArray(d.pixels)),sourceB].map(luma);
  // The motion worker requires even dimensions, so crop one row and column for the real-RIFE fixture.
  const mw=width-1,mh=height-1,cropped=motionFrames.map(a=>Uint8Array.from({length:mw*mh},(_,i)=>a[Math.floor(i/mw)*width+i%mw]));
- const actualMotion=mf.analyze(cropped,mw,mh);assert.equal(actualMotion.count,count+1);assert(actualMotion.data.some(v=>v!==128));
+ const actualMotion=mf.analyze(cropped,mw,mh);assert.equal(actualMotion.count,count+1);assert(actualMotion.data.some(v=>v!==128));assert.equal(actualMotion.transport.count,count+2);assert(actualMotion.transport.data.some(v=>v!==128));
  console.log('PASS: motion estimator processed the actual RIFE-generated frames and both originals.');
  // Compare true RIFE midpoint predictions to a known large translated object.
  function predictionMSE(d){

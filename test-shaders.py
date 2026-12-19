@@ -169,7 +169,7 @@ print('PASS: source luminance gates dark and bright areas independently')
 # The optional neural lab shader shares the true clock functions but samples all RIFE slices spatially.
 p=programs['neuralAtlasBody'];use(p)
 a=al(p,b'p');ea(a);ap(a,2,0x1406,0,0,None)
-for n,i in [('a',0),('b',1),('fa',2),('spectrumAtlas',6),('paintMask',7)]:u1i(loc(p,n.encode()),i)
+for n,i in [('a',0),('b',1),('fa',2),('fb',3),('spectrumAtlas',6),('paintMask',7)]:u1i(loc(p,n.encode()),i)
 for n,val in [('mode',7),('curl',0),('chaos',0),('stretch',0),('drift',0),('blocks',0),('chroma',0),('spectral',0),('seed',13),('aspect',1),('edgeMode',0),('maskMode',0),('maskAmount',1),('maskClockMode',0),('maskDensity',10),('maskDepth',3),('maskAngle',0),('maskOffset',0),('maskFeather',0),('maskInvert',0),('nCount',3),('nCols',2),('nRows',2),('nTileW',8),('nTileH',8),('nGutter',2),('nReverse',0),('nTemporal',0)]:
  u1f(loc(p,n.encode()),val)
 # 8x8 interiors plus two-pixel gutters, fourth slot intentionally hostile.
@@ -230,3 +230,38 @@ assert lab_pixels(0)==stripe(1) and lab_pixels(.5)==stripe(3) and lab_pixels(1)=
 bind_base(0,0,8,8,stripe(5));bind_base(1,1,8,8,stripe(1));set_mask('nReverse',1)
 assert lab_pixels(.75)==warped
 print('PASS: micro-warp GPU reduces moving-stripe midpoint MSE from',round(mse(blend,target),2),'to',round(mse(warped,target),2),'; exact samples and reversed playback preserved')
+
+# Crisp reconstruction must not leak unrelated neighbors across atlas tiles.
+for n,val in [('nReverse',0),('nMotion',0),('maskMode',0),('nCount',3),('nCols',2),('nRows',2),('nTileW',8),('nTileH',8),('nCrisp',1),('nDetail',0)]:set_mask(n,val)
+bind_base(4,6,24,24,labatlas)
+for t,rgb in [(.25,labcolors[0]),(.5,labcolors[1]),(.75,labcolors[2])]:lab_uniform(t,rgb)
+# A 4px interior upscaled to 8px has a demonstrably sharper edge.
+for n,val in [('nCount',1),('nCols',1),('nRows',1),('nTileW',4),('nTileH',4),('nCrisp',0)]:set_mask(n,val)
+edge=[c for y in range(8) for x in range(8) for c in ([0,0,0,255] if x<4 else [255,255,255,255])]
+bind_base(4,6,8,8,edge)
+linear=lab_pixels(.5);set_mask('nCrisp',1);crisp=lab_pixels(.5)
+assert crisp[16]-crisp[12]>linear[16]-linear[12],(linear[:32],crisp[:32])
+print('PASS: cubic reconstruction sharpens an upscaled edge while isolating each atlas tile')
+
+# Recover aligned fine detail from originals without modifying actual keyframes.
+def graystripes(lo,hi):
+ return [c for y in range(8) for x in range(8) for c in ([lo,lo,lo,255] if x%2==0 else [hi,hi,hi,255])]
+original=graystripes(100,156)
+bind_base(0,0,8,8,original);bind_base(1,1,8,8,original)
+bind_base(4,6,8,8,[128,128,128,255]*64)
+bind_base(3,3,6,6,[128,128,128,128]*36)
+for n,val in [('nCrisp',0),('nDetail',1),('nEndpointW',8),('nEndpointH',8),('nTransportGrid',1),('nTransportGutter',1),('nTransportCols',2),('nTransportRows',2),('nTransportRange',.125),('edgeMode',2)]:set_mask(n,val)
+restored=lab_pixels(.5)
+assert min(restored[::4])<124 and max(restored[::4])>132,restored[:32]
+assert lab_pixels(0)==original and lab_pixels(1)==original
+set_mask('nReverse',1);assert lab_pixels(.5)==restored;set_mask('nReverse',0)
+# Both tracked originals shift a pixel, reversing the recovered stripe phase.
+bind_base(3,3,6,6,[c for y in range(6) for x in range(6) for c in ([1,128,255,128] if y<3 and x>=3 else [128,128,128,128])])
+shifted=lab_pixels(.5)
+assert (restored[8]-128)*(shifted[8]-128)<0,(restored[:32],shifted[:32])
+set_mask('nReverse',1);assert lab_pixels(.5)==shifted;set_mask('nReverse',0)
+# Grossly unrelated color should reject the endpoint details.
+magenta=[c for y in range(8) for x in range(8) for c in ([200,0,200,255] if x%2==0 else [255,0,255,255])]
+bind_base(0,0,8,8,magenta);bind_base(1,1,8,8,magenta)
+lab_uniform(.5,(128,128,128))
+print('PASS: texture recovery follows transported motion in both directions, preserves originals and rejects unrelated colors')
