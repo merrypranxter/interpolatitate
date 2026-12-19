@@ -11,3 +11,18 @@ const f=measure(A,B),r=measure(B,A),zero=measure(A,A);
 console.log({forward:f,reverse:r,identical:zero});
 assert(Math.abs(f[0]-dx)<2&&Math.abs(f[1]-dy)<2);assert(Math.abs(r[0]+dx)<2&&Math.abs(r[1]+dy)<2);assert(zero.every(Number.isFinite)&&zero.every(x=>Math.abs(x)<.5));
 console.log('PASS: JS syntax and translated synthetic-image bidirectional flow; identical input returns zero displacement.');
+
+const makePlan=new Function(js.slice(js.indexOf('function recursionPlan('),js.indexOf('function currentRecursionPlan('))+';return recursionPlan')();
+const frames=Array.from({length:3},()=>({duration:2}));
+for(const [cycle,scope,selected,depth,expected] of [
+ ['loop','all',0,1,3],['loop','all',0,2,9],['once','all',0,2,6],
+ ['pingpong','all',0,2,6],['once','selected',1,2,3],['once','selected',2,2,0]
+]){
+ const p=makePlan(frames,cycle,scope,selected,depth);assert.equal(p.generated,expected);
+ if(expected){assert.equal(p.error,null);let before=0,after=0;
+  frames.forEach((f,i)=>{if(i===frames.length-1&&cycle!=='loop')return;before+=f.duration;after+=p.chosen.includes(i)?p.factor*(f.duration/p.factor):f.duration;});
+  assert.equal(before,after);}
+}
+assert(makePlan([{duration:.125},{duration:2}],'once','all',0,2).error);
+assert(makePlan(Array.from({length:8},()=>({duration:2})),'loop','all',0,2).error);
+console.log('PASS: recursion link counts, transition timing, minimum duration and memory cap.');
