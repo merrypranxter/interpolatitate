@@ -54,3 +54,12 @@ const toPixels=arr=>{const p=new Uint8Array(len*4);for(let i=0;i<len;i++){p[i*4]
 const apx=toPixels(aReal),bpx=toPixels(bReal),atlas=spec.buildSpectrumAtlas(apx,bpx,N);
 for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=(y*N+x)*4;assert.equal(atlas.data[(y*atlas.w+x)*4],apx[i]);assert.equal(atlas.data[((3*N+y)*atlas.w+3*N+x)*4],bpx[i])}
 console.log('PASS: Fourier phase translates a sinusoid continuously, preserves conjugate symmetry and reconstructs atlas endpoints.');
+
+const pointer=new Function(js.slice(js.indexOf('function pointerUV('),js.indexOf('function brushStamp('))+';return pointerUV')();
+const box={left:0,top:0,width:400,height:400};
+assert.deepEqual(pointer(200,200,box,1600,900),{x:.5,y:.5});
+assert.equal(pointer(200,20,box,1600,900),null);
+assert.deepEqual(pointer(200,200,box,900,1600),{x:.5,y:.5});
+assert.equal(pointer(20,200,box,900,1600),null);
+assert.deepEqual(pointer(0,87.5,box,1600,900),{x:0,y:0});
+console.log('PASS: painted-pointer mapping accounts for wide and vertical letterboxing.');

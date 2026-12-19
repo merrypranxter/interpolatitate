@@ -60,12 +60,12 @@ print('PASS: actual GPU recursive history pass',first,'→',second,'; zero reten
 # Exercise the new base shader branches, including atlas reverse sampling and exact endpoints.
 p=programs['frag'];use(p)
 a=al(p,b'p');ea(a);ap(a,2,0x1406,0,0,None)
-btids=(U*5)();gen(5,btids)
+btids=(U*6)();gen(6,btids)
 def bind_base(i,unit,w,h,rgba):
  active(0x84c0+unit);bt(0xde1,btids[i])
  for k,v in [(0x2801,0x2601),(0x2800,0x2601),(0x2802,0x812f),(0x2803,0x812f)]:param(0xde1,k,v)
  dat=(C.c_ubyte*len(rgba))(*rgba);teximg(0xde1,0,0x1908,w,h,0,0x1908,0x1401,dat)
-for n,i in [('a',0),('b',1),('fa',2),('fb',3),('spectrumAtlas',6)]:u1i(loc(p,n.encode()),i)
+for n,i in [('a',0),('b',1),('fa',2),('fb',3),('spectrumAtlas',6),('paintMask',7)]:u1i(loc(p,n.encode()),i)
 for n,val in [('strength',1),('soft',.5),('curl',0),('chaos',0),('stretch',0),('drift',0),('blocks',0),('chroma',0),('spectral',0),('seed',13),('aspect',1),('edgeMode',0),('plateDensity',4),('plateSpin',2),('frequencyMix',1),('frequencyDetail',0),('spectrumSize',2),('spectrumReverse',0)]:
  u1f(loc(p,n.encode()),val)
 bind_base(0,0,8,8,[255,0,0,255]*64);bind_base(1,1,8,8,[0,0,255,255]*64)
@@ -95,3 +95,70 @@ bind_base(2,2,1,1,[200,128,0,255]);bind_base(3,3,1,1,[56,128,0,255])
 base=base_pixels(0,.37);rank=base_pixels(4,.37)
 assert sum(abs(x-y) for x,y in zip(base,rank))>100
 print('PASS: Voronoi plate rotation and rank transport actually alter rendered pixels')
+
+# The clock mask must drive actual regional time, not a color overlay.
+bind_base(0,0,8,8,[255,0,0,255]*64);bind_base(1,1,8,8,[0,0,255,255]*64)
+for n,val in [('maskMode',0),('maskClockMode',0),('maskAmount',1),('maskDensity',10),('maskDepth',3),('maskAngle',0),('maskOffset',0),('maskFeather',0),('maskInvert',0)]:
+ u1f(loc(p,n.encode()),val)
+def set_mask(name,val):u1f(loc(p,name.encode()),val)
+unmasked=base_pixels(3,.5)
+assert all(unmasked[i] in (127,128) for i in range(0,len(unmasked),4))
+for mode in [1,2,3,4,5,6,7]:
+ set_mask('maskMode',mode);masked=base_pixels(3,.5);reds=masked[0::4]
+ assert max(reds)-min(reds)>100,(mode,reds)
+ for morph in [0,1,2,3,4,5,6]:
+  assert base_sample(morph,0)==(255,0,0) and base_sample(morph,1)==(0,0,255),(mode,morph)
+print('PASS: seven procedural clock patterns alter regional time while all morph endpoints stay exact')
+# Check GPU Hilbert phase against the exact recursive index at every 8x8 cell.
+def hilbert(n,x,y):
+ d=0;s=n//2
+ while s:
+  rx=1 if x&s else 0;ry=1 if y&s else 0
+  d+=s*s*((3*rx)^ry)
+  if not ry:
+   if rx:x=n-1-x;y=n-1-y
+   x,y=y,x
+  s//=2
+ return d
+set_mask('maskMode',5);set_mask('maskClockMode',2)
+pixels=base_pixels(3,.5)
+for y in range(8):
+ for x in range(8):
+  m=hilbert(8,x,7-y)/63;expected=round(255*.5**(2**(4*(m-.5))))
+  actual=pixels[(y*8+x)*4+2]
+  assert abs(actual-expected)<=2,(x,y,actual,expected)
+print('PASS: GPU Hilbert traversal matches all 64 exact lattice indices')
+# A painted mask: low-value left, neutral center, high-value right.
+paint=[]
+for y in range(8):
+ for x in range(8):
+  val=0 if x<2 else 255 if x>=6 else 128
+  paint.extend([val,val,val,255])
+bind_base(5,7,8,8,paint)
+set_mask('maskMode',9);set_mask('maskClockMode',0)
+painted=base_pixels(3,.5)
+for x in [0,1,3,4,6,7]:
+ expected=(0,0,255) if x<2 else (255,0,0) if x>=6 else (128,0,128)
+ actual=tuple(painted[(4*8+x)*4:(4*8+x)*4+3]);assert all(abs(a-b)<=2 for a,b in zip(actual,expected)),(x,actual,expected)
+set_mask('maskInvert',1);swapped=base_pixels(3,.5)
+assert swapped[0]==255 and swapped[7*4]==0
+set_mask('maskInvert',0);set_mask('maskAmount',0);assert base_pixels(3,.5)==unmasked
+print('PASS: painted low/high clocks, neutral preservation, invert and zero influence')
+set_mask('maskAmount',1)
+clock_samples=[]
+for clock in range(5):
+ set_mask('maskClockMode',clock);pixels=base_pixels(3,.32);clock_samples.append(tuple(pixels))
+assert len(set(clock_samples))==5
+print('PASS: five distinct clock behaviors')
+
+luma=[]
+for y in range(8):
+ for x in range(8):
+  val=0 if x<4 else 255
+  luma.extend([val,val,val,255])
+bind_base(0,0,8,8,luma)
+set_mask('maskMode',8);set_mask('maskClockMode',0);set_mask('maskAmount',1)
+luma_pix=base_pixels(3,.5)
+assert tuple(luma_pix[0:3])==(0,0,255)
+assert tuple(luma_pix[7*4:7*4+3])==(255,255,255)
+print('PASS: source luminance gates dark and bright areas independently')
