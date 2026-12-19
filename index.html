@@ -7,7 +7,7 @@
 <title>INTERPOLATITATE — morph laboratory</title>
 <style>
 :root{color-scheme:dark;--bg:#0d0c14;--panel:#191724;--line:#353146;--ink:#f3f0fa;--dim:#a7a0bb;--hot:#f5a0ff;--acid:#c6ff73;--cyan:#6ceff0;--round:14px}
-*{box-sizing:border-box}body{margin:0;color:var(--ink);background:radial-gradient(ellipse at 20% -10%,#342348 0,transparent 45%),var(--bg);font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;font-size:14px}button,input,select{font:inherit}button,select{color:inherit;background:#252138;border:1px solid var(--line);border-radius:9px;padding:11px 13px;cursor:pointer;min-height:42px}button:hover,button:focus-visible,select:focus-visible{border-color:var(--hot);outline:none}button:disabled{opacity:.4;cursor:not-allowed}button.primary{background:var(--acid);color:#1f2714;font-weight:850;border-color:transparent}button.active{background:#42274c;border-color:var(--hot);color:#ffdaff}.app{max-width:1320px;margin:auto;padding:18px clamp(12px,3vw,35px) 32px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:19px}.brand{font-size:clamp(18px,4vw,32px);font-weight:950;letter-spacing:-.065em;line-height:1}.brand span{color:var(--hot)}.subtitle{font-size:12px;letter-spacing:.13em;color:var(--dim);margin-top:6px;text-transform:uppercase}.actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.workspace{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,.75fr);gap:18px;align-items:start}.viewer{position:sticky;top:10px;background:#0a0910;border:1px solid #50415d;border-radius:var(--round);overflow:hidden;box-shadow:0 18px 60px #0007}.viewport{height:min(59vh,670px);min-height:240px;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;background:radial-gradient(ellipse,#282132,#0a0910 70%);overflow:hidden;position:relative}.viewport canvas{display:block;width:100%;height:100%;object-fit:contain;min-width:0;min-height:0}.viewport .empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:20px;pointer-events:none;color:var(--dim)}.empty strong{color:var(--ink);font-size:20px}.transport{background:#151321;padding:12px;display:grid;gap:9px}.transport-row{display:flex;gap:8px;align-items:center;justify-content:space-between}.transport-row button{min-width:44px}.time{font-variant-numeric:tabular-nums;color:var(--dim);font-size:12px}.status{color:var(--cyan);font-size:12px;min-height:18px;overflow-wrap:anywhere}.control{background:var(--panel);border:1px solid var(--line);border-radius:var(--round);padding:15px;min-width:0}.tabbar{display:flex;gap:6px;overflow-x:auto;padding-bottom:13px}.tabbar button{flex:1;white-space:nowrap;padding:9px 10px}.panel{display:none}.panel.active{display:block}h2{font-size:17px;margin:0 0 12px;letter-spacing:-.035em}p{color:var(--dim);font-size:13px;line-height:1.5;margin:6px 0 12px}.timeline{display:flex;gap:10px;overflow:auto;padding:5px 0 12px;min-height:125px}.frame{flex:none;width:108px;background:#100e19;border:1px solid var(--line);border-radius:10px;overflow:hidden}.frame.selected{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan)}.frame img{display:block;width:100%;height:76px;object-fit:cover;cursor:pointer}.frame-info{padding:5px 7px}.frame-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--dim)}.frame-actions{display:flex;gap:3px;margin-top:4px}.frame-actions button{flex:1;padding:2px;min-height:29px;font-size:13px;border-radius:5px} .drop{border:1px dashed #695275;background:#20192d;border-radius:10px;padding:14px;text-align:center;color:var(--hot);cursor:pointer}.drop.over{background:#4a285b}.split{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:10px 0}.field{display:grid;gap:5px;margin:12px 0}.field label,.label{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#e7e0ef;font-size:13px}.field output{color:var(--acid);font-variant-numeric:tabular-nums;font-size:12px}input[type=range]{width:100%;accent-color:var(--hot);margin:7px 0;cursor:ew-resize;height:19px}select,input[type=number]{width:100%;min-height:42px;background:#11101b;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}.group{border-top:1px solid var(--line);padding-top:12px;margin-top:13px}.group-title{display:flex;justify-content:space-between;align-items:center;font-weight:800;gap:6px}.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:12px}.preset-grid button{text-align:left;font-weight:700;line-height:1.2}.preset-grid small{display:block;font-size:10px;color:var(--dim);font-weight:400;margin-top:5px}.pill{display:inline-block;border:1px solid #554760;border-radius:20px;padding:5px 8px;color:var(--dim);font-size:11px}.check{display:flex;align-items:center;gap:8px;margin:12px 0}.check input{accent-color:var(--acid);width:20px;height:20px}.full{width:100%}.hint{font-size:12px;color:var(--dim);line-height:1.45}.warn{color:#ffd18a}.footer{color:#7f7794;text-align:center;font-size:11px;margin-top:23px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}@media(max-width:760px){.app{padding:12px 10px 28px}.workspace{grid-template-columns:1fr;gap:12px}.viewer{top:0;z-index:5}.viewport{height:36vh;min-height:165px;max-height:380px}.transport{padding:8px;gap:4px}.transport-row button{min-height:38px;padding:8px}.control{padding:11px}header{margin-bottom:10px}.brand{font-size:22px}.subtitle{font-size:10px;letter-spacing:.05em}.actions button{min-height:36px;padding:7px 9px;font-size:12px}.split{gap:7px}.footer{margin-top:14px}}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:radial-gradient(ellipse at 20% -10%,#342348 0,transparent 45%),var(--bg);font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;font-size:14px}button,input,select{font:inherit}button,select{color:inherit;background:#252138;border:1px solid var(--line);border-radius:9px;padding:11px 13px;cursor:pointer;min-height:42px}button:hover,button:focus-visible,select:focus-visible{border-color:var(--hot);outline:none}button:disabled{opacity:.4;cursor:not-allowed}button.primary{background:var(--acid);color:#1f2714;font-weight:850;border-color:transparent}button.active{background:#42274c;border-color:var(--hot);color:#ffdaff}.app{max-width:1320px;margin:auto;padding:18px clamp(12px,3vw,35px) 32px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:19px}.brand{font-size:clamp(18px,4vw,32px);font-weight:950;letter-spacing:-.065em;line-height:1}.brand span{color:var(--hot)}.subtitle{font-size:12px;letter-spacing:.13em;color:var(--dim);margin-top:6px;text-transform:uppercase}.actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.workspace{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,.75fr);gap:18px;align-items:start}.viewer{position:sticky;top:10px;background:#0a0910;border:1px solid #50415d;border-radius:var(--round);overflow:hidden;box-shadow:0 18px 60px #0007}.viewport{height:min(59vh,670px);min-height:240px;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;background:radial-gradient(ellipse,#282132,#0a0910 70%);overflow:hidden;position:relative}.viewport canvas{display:block;width:100%;height:100%;object-fit:contain;min-width:0;min-height:0}.viewport .empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:20px;pointer-events:none;color:var(--dim)}.empty strong{color:var(--ink);font-size:20px}.transport{background:#151321;padding:12px;display:grid;gap:9px}.transport-row{display:flex;gap:8px;align-items:center;justify-content:space-between}.transport-row button{min-width:44px}.time{font-variant-numeric:tabular-nums;color:var(--dim);font-size:12px}.status{color:var(--cyan);font-size:12px;min-height:18px;overflow-wrap:anywhere}.control{background:var(--panel);border:1px solid var(--line);border-radius:var(--round);padding:15px;min-width:0}.tabbar{display:flex;gap:6px;overflow-x:auto;padding-bottom:13px}.tabbar button{flex:1;white-space:nowrap;padding:9px 10px}.panel{display:none}.panel.active{display:block}h2{font-size:17px;margin:0 0 12px;letter-spacing:-.035em}p{color:var(--dim);font-size:13px;line-height:1.5;margin:6px 0 12px}.timeline{display:flex;gap:10px;overflow:auto;padding:5px 0 12px;min-height:125px}.frame{flex:none;width:108px;background:#100e19;border:1px solid var(--line);border-radius:10px;overflow:hidden}.frame.selected{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan)}.frame img{display:block;width:100%;height:76px;object-fit:cover;cursor:pointer}.frame-info{padding:5px 7px}.frame-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--dim)}.frame-actions{display:flex;gap:3px;margin-top:4px}.frame-actions button{flex:1;padding:2px;min-height:29px;font-size:13px;border-radius:5px} .drop{border:1px dashed #695275;background:#20192d;border-radius:10px;padding:14px;text-align:center;color:var(--hot);cursor:pointer}.drop.over{background:#4a285b}.split{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:10px 0}.field{display:grid;gap:5px;margin:12px 0;min-width:0}.neural-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.neural-choice button{min-width:0;text-align:left;padding:8px;font-size:12px;line-height:1.25}.neural-choice button[aria-pressed="true"]{border-color:var(--hot);background:#42274c;color:#ffdaff}.neural-choice button strong{font-size:15px;display:block}.neural-choice button small{display:block;font-size:11px;color:var(--dim)}.field label,.label{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#e7e0ef;font-size:13px}.field output{color:var(--acid);font-variant-numeric:tabular-nums;font-size:12px}input[type=range]{width:100%;accent-color:var(--hot);margin:7px 0;cursor:ew-resize;height:19px}select,input[type=number]{width:100%;min-height:42px;background:#11101b;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}.group{border-top:1px solid var(--line);padding-top:12px;margin-top:13px}.group-title{display:flex;justify-content:space-between;align-items:center;font-weight:800;gap:6px}.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:12px}.preset-grid button{text-align:left;font-weight:700;line-height:1.2}.preset-grid small{display:block;font-size:10px;color:var(--dim);font-weight:400;margin-top:5px}.pill{display:inline-block;border:1px solid #554760;border-radius:20px;padding:5px 8px;color:var(--dim);font-size:11px}.check{display:flex;align-items:center;gap:8px;margin:12px 0}.check input{accent-color:var(--acid);width:20px;height:20px}.full{width:100%}.hint{font-size:12px;color:var(--dim);line-height:1.45}.warn{color:#ffd18a}.footer{color:#7f7794;text-align:center;font-size:11px;margin-top:23px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}@media(max-width:760px){.app{padding:12px 10px 28px}.workspace{grid-template-columns:1fr;gap:12px}.viewer{top:0;z-index:5}.viewport{height:36vh;min-height:165px;max-height:380px}.transport{padding:8px;gap:4px}.transport-row button{min-height:38px;padding:8px}.control{padding:11px}header{margin-bottom:10px}.brand{font-size:22px}.subtitle{font-size:10px;letter-spacing:.05em}.actions button{min-height:36px;padding:7px 9px;font-size:12px}.split{gap:7px}.footer{margin-top:14px}}
 </style>
 </head>
 <body>
@@ -32,7 +32,10 @@
 <div class="panel" id="neural">
 <h2>Neural morph · RIFE</h2>
 <p>Generate real learned intermediate frames between your pictures. RIFE v4.9 runs on this device in a background worker; your images are not uploaded.</p>
-<div class="split"><div class="field"><label for="neuralQuality">Neural long edge</label><select id="neuralQuality"><option value="192">192 px · quick test</option><option value="256" selected>256 px · phone</option><option value="384">384 px · sharper</option><option value="512">512 px · intensive</option><option value="768">768 px · desktop</option></select></div><div class="field"><label for="neuralSamples">In-betweens per pair</label><select id="neuralSamples"><option value="3">3 · quick test</option><option value="7" selected>7 · balanced</option><option value="15">15 · smoother</option><option value="31">31 · detailed motion</option></select></div></div>
+<div class="field"><label id="neuralQualityLabel">Neural long edge</label><div class="neural-choice" role="group" aria-labelledby="neuralQualityLabel">
+<button data-neural-quality="192" aria-pressed="false"><strong>192 px</strong><small>Quick test</small></button><button data-neural-quality="256" aria-pressed="true"><strong>256 px</strong><small>Phone</small></button><button data-neural-quality="384" aria-pressed="false"><strong>384 px</strong><small>Sharper</small></button><button data-neural-quality="512" aria-pressed="false"><strong>512 px</strong><small>Intensive</small></button><button data-neural-quality="768" aria-pressed="false"><strong>768 px</strong><small>Desktop</small></button></div></div>
+<div class="field"><label id="neuralSamplesLabel">In-betweens per pair</label><div class="neural-choice" role="group" aria-labelledby="neuralSamplesLabel">
+<button data-neural-samples="3" aria-pressed="false"><strong>3</strong><small>Quick test</small></button><button data-neural-samples="7" aria-pressed="true"><strong>7</strong><small>Balanced</small></button><button data-neural-samples="15" aria-pressed="false"><strong>15</strong><small>Smoother</small></button><button data-neural-samples="31" aria-pressed="false"><strong>31</strong><small>Detailed motion</small></button></div></div>
 <div class="field"><label for="neuralProvider">Compute</label><select id="neuralProvider"><option value="auto">Automatic WebGPU / WASM</option><option value="wasm">CPU / WebAssembly</option></select></div>
 <p class="hint" id="neuralPlan">Import at least two images.</p>
 <button id="generateNeural" class="primary full">Generate neural transitions</button>
@@ -42,7 +45,7 @@
 <div class="group">
 <p class="hint">First run downloads the 21.5 MB model plus runtime files. A browser cache is used if available. If the model download fails you can <a href="https://huggingface.co/edgetools/rife/resolve/main/rife49.onnx" target="_blank" rel="noopener" style="color:var(--cyan)">download the verified model file</a> and select it below.</p>
 <div class="field"><label for="neuralFile">Optional local RIFE model (.onnx)</label><input type="file" id="neuralFile" accept=".onnx,application/octet-stream"></div>
-<p class="hint" id="neuralNote">Pure neural mode bypasses the mathematical abuse, masks and feedback. Your original keyframes and timing stay intact. Playback blends between the actual generated samples; HD export upscales these samples.</p>
+<p class="hint" id="neuralNote">Pure neural mode bypasses mathematical abuse, masks and feedback. Dense sample counts are real AI predictions, with smooth blends between them. Large batches may resize cached samples to stay within 48 MB; your original keyframes remain intact. Higher model resolutions are more demanding.</p>
 </div>
 </div>
 <div class="panel" id="morph">
@@ -350,7 +353,7 @@ function applyFeedback(time,phase,signature){
 function sizeFor(long){let a=state.aspect;return a>=1?[long,Math.round(long/a/2)*2]:[Math.round(long*a/2)*2,long]}
 function resize(long=state.previewLong){const [w,h]=sizeFor(long);if(out.width!==w||out.height!==h){out.width=w;out.height=h;resetFeedback();if(gl)gl.viewport(0,0,w,h);refreshPaintOverlay(true)}}
 function makeCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
-function cover(img,w,h){const c=makeCanvas(w,h),ctx=c.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#090810';ctx.fillRect(0,0,w,h);const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;if(state.fit==='stretch')ctx.drawImage(img,0,0,w,h);else{const s=state.fit==='contain'?Math.min(w/iw,h/ih):Math.max(w/iw,h/ih);ctx.drawImage(img,(w-iw*s)/2,(h-ih*s)/2,iw*s,ih*s)}return c}
+function cover(img,w,h,c=makeCanvas(w,h)){if(c.width!==w)c.width=w;if(c.height!==h)c.height=h;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#090810';ctx.fillRect(0,0,w,h);const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;if(state.fit==='stretch')ctx.drawImage(img,0,0,w,h);else{const s=state.fit==='contain'?Math.min(w/iw,h/ih):Math.max(w/iw,h/ih);ctx.drawImage(img,(w-iw*s)/2,(h-ih*s)/2,iw*s,ih*s)}return c}
 function gray(c){const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;const g=new Float32Array(c.width*c.height);for(let i=0;i<g.length;i++)g[i]=(.299*data[4*i]+.587*data[4*i+1]+.114*data[4*i+2])/255;return g}
 function down(g,w,h){let nw=Math.max(1,w>>1),nh=Math.max(1,h>>1),a=new Float32Array(nw*nh);for(let y=0;y<nh;y++)for(let x=0;x<nw;x++){let i=2*y*w+2*x;a[y*nw+x]=(g[i]+g[i+1]+g[i+w]+g[i+w+1])*.25}return{g:a,w:nw,h:nh}}
 // Coarse-to-fine block correspondence, local contrast robust patch cost plus displacement prior.
@@ -567,8 +570,8 @@ $('renderVideo').onclick=async()=>{
  if(state.exporting||state.frames.length<2||!formats.length)return;stop();const old=state.time,d=total(),fps=Number($('fps').value),res=Number($('resolution').value),mime=$('format').value,bitrate=Number($('bitrate').value);setLocked(true);const job={cancelled:false};recording=job;let stream,rec;
  try{
  status('Preparing motion fields…');await new Promise(r=>setTimeout(r,35));const segments=neuralState.active?[]:getSegments();for(const [i,s] of segments.entries()){if(job.cancelled)throw Error('Cancelled');status('Preparing '+state.settings.engine+' transition '+(i+1)+' / '+segments.length+'…');await new Promise(r=>setTimeout(r,0));const a=state.frames[s.a],b=state.frames[s.b];getFlows(a,b);if(gl&&state.settings.engine==='rank')getRankFlows(a,b,state.settings.rankLocality);if(gl&&state.settings.engine==='fourier')getFourierAtlas(a,b)}
- resize(res);currentPair=null;resetFeedback();render(0);stream=out.captureStream(fps);rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:bitrate});let chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};const done=new Promise((resolve,reject)=>{rec.onstop=()=>resolve();rec.onerror=e=>reject(e.error||Error('Recording failed'))});rec.start();let start=performance.now(),frame=-1;
- await new Promise(resolve=>{function step(now){if(job.cancelled){resolve();return}const seconds=(now-start)/1000;const n=Math.min(Math.ceil(d*fps),Math.floor(seconds*fps));if(n!==frame){frame=n;state.time=Math.min(d,n/fps);render();refreshTransport();status('Recording '+Math.floor(clamp(seconds/d)*100)+'% · '+res+' px / '+fps+' fps')}if(seconds>=d+1/fps){resolve();return}requestAnimationFrame(step)}requestAnimationFrame(step)});
+ resize(res);currentPair=null;resetFeedback();render(0);stream=out.captureStream(fps);rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:bitrate});let chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};const done=new Promise((resolve,reject)=>{rec.onstop=()=>resolve();rec.onerror=e=>reject(e.error||Error('Recording failed'))});rec.start();let start=performance.now(),frame=-1,lastProgress=-Infinity;
+ await new Promise(resolve=>{function step(now){if(job.cancelled){resolve();return}const seconds=(now-start)/1000;const n=Math.min(Math.ceil(d*fps),Math.floor(seconds*fps));if(n!==frame){frame=n;state.time=Math.min(d,n/fps);render();if(now-lastProgress>=200||seconds>=d){lastProgress=now;$('clock').textContent=state.time.toFixed(2)+' / '+d.toFixed(2)+' s';$('scrub').value=d?state.time/d:0;status('Recording '+Math.floor(clamp(seconds/d)*100)+'% · '+res+' px / '+fps+' fps')}}if(seconds>=d+1/fps){resolve();return}requestAnimationFrame(step)}requestAnimationFrame(step)});
  rec.stop();await done;if(!job.cancelled){const actual=rec.mimeType||mime,blob=new Blob(chunks,{type:actual}),ext=actual.includes('mp4')?'mp4':'webm';if(!blob.size)throw Error('The browser produced an empty recording');download(blob,'interpolatitate-'+Date.now()+'.'+ext);status('Video saved as '+ext.toUpperCase()+'.')}else status('Recording cancelled.');
  }catch(e){if(rec?.state==='recording')rec.stop();status('Export: '+e.message)}finally{stream?.getTracks().forEach(t=>t.stop());recording=null;resize();currentPair=null;resetFeedback();state.time=old;setLocked(false);render()}
 };
@@ -765,25 +768,29 @@ for(const type of ['pointerup','pointercancel','lostpointercapture'])out.addEven
 function neuralPairPlan(segments,frames,w,h,count){
  const pairs=[],seen=new Set();
  for(const s of segments){const a=frames[s.a],b=frames[s.b];if(!a||!b||a===b)continue;const k=String(Math.min(a.id,b.id))+'|'+Math.max(a.id,b.id);if(seen.has(k))continue;seen.add(k);pairs.push({a,b})}
- const generated=pairs.length*count,pixels=generated*w*h;
- let error=null;if(!pairs.length)error='Import at least two images.';else if(generated>144||pixels>16000000)error='Reduce neural resolution or samples. This pass exceeds the mobile memory limit (144 frames or 16 million pixels).';
- return {pairs,generated,pixels,w,h,error};
+ // Pack opaque frames as RGB rather than keeping a separate canvas for every sample.
+ const generated=pairs.length*count,pixels=generated*w*h,budget=48*1024*1024;
+ const scale=Math.min(1,Math.sqrt(budget/Math.max(1,pixels*3)));
+ const cw=scale===1?w:Math.max(1,Math.floor(w*scale)),ch=scale===1?h:Math.max(1,Math.floor(h*scale));
+ const bytes=generated*cw*ch*3;
+ let error=null;if(!pairs.length)error='Import at least two images.';else if(Math.min(cw,ch)<32||bytes>budget)error='This sequence is too large even with the compact cache. Split it into shorter clips.';
+ return {pairs,generated,pixels,w,h,cw,ch,bytes,error};
 }
 function neuralPlan(){
  const [w,h]=sizeFor(neuralState.quality);
  return neuralPairPlan(getSegments(),state.frames,w,h,neuralState.samples);
 }
-function neuralKey(a,b){return pairKey(a,b)+'|RIFE49|'+neuralState.quality+'|'+neuralState.samples}
-function findNeuralClip(a,b){
- if(a===b)return null;const k=neuralKey(a,b),reverse=neuralKey(b,a);
+function neuralKey(a,b,plan=neuralPlan()){return pairKey(a,b)+'|RIFE49|'+neuralState.quality+'|'+neuralState.samples+'|'+plan.cw+'x'+plan.ch}
+function findNeuralClip(a,b,plan=neuralPlan()){
+ if(a===b)return null;const k=neuralKey(a,b,plan),reverse=neuralKey(b,a,plan);
  if(neuralState.clips.has(k))return {clip:neuralState.clips.get(k),reverse:false,key:k};
  if(neuralState.clips.has(reverse))return {clip:neuralState.clips.get(reverse),reverse:true,key:reverse};return null;
 }
 function clearNeuralCache(){neuralState.active=false;neuralState.clips.clear();neuralState.draw=null;currentPair=null;resetFeedback()}
 function refreshNeuralUI(){
- const plan=neuralPlan(),ready=plan.pairs.filter(p=>findNeuralClip(p.a,p.b)).length,all=plan.pairs.length>0&&ready===plan.pairs.length&&!plan.error;
+ const plan=neuralPlan(),ready=plan.pairs.filter(p=>findNeuralClip(p.a,p.b,plan)).length,all=plan.pairs.length>0&&ready===plan.pairs.length&&!plan.error;
  if(!all&&neuralState.active){neuralState.active=false;neuralState.draw=null;currentPair=null;resetFeedback()}
- const info=$('neuralPlan'),text=plan.error||ready+' / '+plan.pairs.length+' unique image pairs prepared · '+plan.generated+' neural samples · about '+Math.ceil(plan.pixels*4/1048576)+' MB decoded frame memory.';
+ const info=$('neuralPlan'),text=plan.error||ready+' / '+plan.pairs.length+' pairs prepared · '+plan.generated+' real neural samples · '+Math.ceil(plan.bytes/1048576)+' MB compact frame cache.'+(plan.cw!==plan.w||plan.ch!==plan.h?' Large sequence: model still runs at '+plan.w+'×'+plan.h+', cached samples are resized to '+plan.cw+'×'+plan.ch+' to fit memory.':'')+(state.exporting&&neuralState.job?' Settings unlock after generation or cancellation.':'');
  if(info.textContent!==text)info.textContent=text;
  $('useNeural').checked=neuralState.active;$('useNeural').disabled=!all||state.exporting;
  $('generateNeural').disabled=state.exporting||busy||!!plan.error||!window.Worker;
@@ -795,17 +802,54 @@ function neuralBracket(count,t){
  const pos=clamp(t)*(count+1),lo=Math.min(count,Math.floor(pos));
  return {lo,hi:lo+1,blend:pos-lo};
 }
+// Two reusable staging canvases; GPU playback uploads packed samples directly.
+const neuralStaging=[null,null];
+function neuralCanvas(slot,w,h){
+ let c=neuralStaging[slot];if(!c)c=neuralStaging[slot]=makeCanvas(w,h);
+ if(c.width!==w)c.width=w;if(c.height!==h)c.height=h;return c;
+}
+function packRGB(rgba){
+ const packed=new Uint8Array(rgba.length/4*3);
+ for(let i=0,j=0;i<rgba.length;i+=4,j+=3){packed[j]=rgba[i];packed[j+1]=rgba[i+1];packed[j+2]=rgba[i+2]}
+ return packed;
+}
+function unpackRGB(rgb){
+ const rgba=new Uint8ClampedArray(rgb.length/3*4);
+ for(let i=0,j=0;i<rgb.length;i+=3,j+=4){rgba[j]=rgb[i];rgba[j+1]=rgb[i+1];rgba[j+2]=rgb[i+2];rgba[j+3]=255}
+ return rgba;
+}
+function packNeuralFrame(pixels,plan){
+ let data=new Uint8ClampedArray(pixels);
+ if(plan.cw!==plan.w||plan.ch!==plan.h){
+  const src=neuralCanvas(0,plan.w,plan.h),dst=neuralCanvas(1,plan.cw,plan.ch),ctx=dst.getContext('2d',{willReadFrequently:true});
+  src.getContext('2d').putImageData(new ImageData(data,plan.w,plan.h),0,0);
+  ctx.imageSmoothingQuality='high';ctx.drawImage(src,0,0,plan.cw,plan.ch);
+  data=ctx.getImageData(0,0,plan.cw,plan.ch).data;
+ }
+ return packRGB(data);
+}
 function drawNeural(a,b,t,found){
  const clip=found.clip,count=clip.frames.length,{lo,hi,blend}=neuralBracket(count,t);
- const key=found.key+'|'+found.reverse+'|'+lo;
- if(neuralState.draw?.key!==key){
-  function image(i){if(i===0)return cover(a.img,...sizeFor(1440));if(i===count+1)return cover(b.img,...sizeFor(1440));return clip.frames[found.reverse?count-i:i-1]}
-  const first=image(lo),second=image(hi);neuralState.draw={key,first,second};
-  if(gl){for(const [i,name,img] of [[0,'a',first],[1,'b',second]]){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex[name]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img)}}
+ const key=found.key+'|'+found.reverse+'|'+out.width+'x'+out.height;
+ if(neuralState.draw?.key!==key)neuralState.draw={key,slots:[null,null]};
+ const draw=neuralState.draw;
+ for(const [slot,index] of [lo,hi].entries()){
+  if(draw.slots[slot]?.index===index)continue;
+  const endpoint=index===0?a:index===count+1?b:null;
+  const rgb=endpoint?null:clip.frames[found.reverse?count-index:index-1];
+  let image=null;
+  if(endpoint){const [w,h]=sizeFor(Math.max(out.width,out.height));image=cover(endpoint.img,w,h,neuralCanvas(slot,w,h))}
+  else if(!gl){image=neuralCanvas(slot,clip.w,clip.h);image.getContext('2d').putImageData(new ImageData(unpackRGB(rgb),clip.w,clip.h),0,0)}
+  if(gl){
+   gl.activeTexture(gl.TEXTURE0+slot);gl.bindTexture(gl.TEXTURE_2D,tex[slot?'b':'a']);
+   if(endpoint)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
+   else{gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,clip.w,clip.h,0,gl.RGB,gl.UNSIGNED_BYTE,rgb)}finally{gl.pixelStorei(gl.UNPACK_ALIGNMENT,4)}}
+  }
+  draw.slots[slot]={index,image};
  }
  currentPair=null;resetFeedback();
  if(gl){gl.viewport(0,0,out.width,out.height);gl.useProgram(program);gl.uniform1f(uniforms.t,blend);gl.uniform1f(uniforms.mode,3);gl.uniform1f(uniforms.maskMode,0);gl.uniform1f(uniforms.maskAmount,0);gl.drawArrays(gl.TRIANGLES,0,6)}
- else{fallback.globalAlpha=1;fallback.drawImage(neuralState.draw.first,0,0,out.width,out.height);fallback.globalAlpha=blend;fallback.drawImage(neuralState.draw.second,0,0,out.width,out.height);fallback.globalAlpha=1}
+ else{fallback.globalAlpha=1;fallback.drawImage(draw.slots[0].image,0,0,out.width,out.height);fallback.globalAlpha=blend;fallback.drawImage(draw.slots[1].image,0,0,out.width,out.height);fallback.globalAlpha=1}
 }
 function neuralRequest(job,type,payload={},transfer=[],onFrame=null){
  if(job.cancelled)return Promise.reject(Error('Cancelled'));
@@ -828,8 +872,14 @@ function startNeuralWorker(job){
  worker.onerror=e=>{const p=job.pending;job.pending=null;if(p)p.reject(Error(e.message||'Neural worker crashed. Try CPU or smaller frames.'))};
  worker.onmessageerror=()=>{const p=job.pending;job.pending=null;if(p)p.reject(Error('Neural worker message could not be decoded.'))};
 }
-$('neuralQuality').onchange=e=>{if(state.exporting)return;neuralState.quality=Number(e.target.value);neuralState.active=false;neuralState.draw=null;refreshNeuralUI();render()};
-$('neuralSamples').onchange=e=>{if(state.exporting)return;neuralState.samples=Number(e.target.value);neuralState.active=false;neuralState.draw=null;refreshNeuralUI();render()};
+function chooseNeural(setting,value){
+ if(state.exporting||neuralState[setting]===value)return;
+ stop();neuralState[setting]=value;neuralState.active=false;neuralState.draw=null;
+ for(const button of document.querySelectorAll('[data-neural-'+setting+']'))button.setAttribute('aria-pressed',String(Number(button.dataset[setting==='quality'?'neuralQuality':'neuralSamples'])===value));
+ refreshNeuralUI();render();status('Selected '+(setting==='quality'?value+' px neural quality':value+' real in-betweens per pair')+'. Generate to apply.');
+}
+for(const button of document.querySelectorAll('[data-neural-quality]'))button.onclick=()=>chooseNeural('quality',Number(button.dataset.neuralQuality));
+for(const button of document.querySelectorAll('[data-neural-samples]'))button.onclick=()=>chooseNeural('samples',Number(button.dataset.neuralSamples));
 $('neuralProvider').onchange=e=>{if(!state.exporting)neuralState.preference=e.target.value};
 $('useNeural').onchange=e=>{
  if(state.exporting)return;neuralState.active=e.target.checked&&refreshNeuralUI().all;neuralState.draw=null;currentPair=null;resetFeedback();refreshNeuralUI();render();status(neuralState.active?'Pure RIFE playback enabled.':'Mathematical morph playback enabled.');
@@ -842,7 +892,7 @@ $('generateNeural').onclick=async()=>{
  if(!window.isSecureContext){status('Neural generation requires HTTPS or localhost. Open the deployed app.');return}
  stop();setLocked(true,'neural');const job={cancelled:false,serial:0,pending:null,worker:null};neuralState.job=job;
  // Keep current valid pairs, release unrelated decoded clips and large math caches before inference.
- const allowed=new Set();for(const {a,b} of plan.pairs){allowed.add(neuralKey(a,b));allowed.add(neuralKey(b,a))}
+ const allowed=new Set();for(const {a,b} of plan.pairs){allowed.add(neuralKey(a,b,plan));allowed.add(neuralKey(b,a,plan))}
  for(const k of neuralState.clips.keys())if(!allowed.has(k))neuralState.clips.delete(k);
  cached.clear();flowCache.clear();rankCache.clear();spectrumCache.clear();currentPair=null;neuralState.draw=null;resetFeedback();
  let provider='';try{
@@ -850,18 +900,18 @@ $('generateNeural').onclick=async()=>{
   const file=$('neuralFile').files?.[0];if(file&&file.size>25000000)throw Error('Select the supported 21.5 MB RIFE model file.');
   const model=file?await file.arrayBuffer():null;
   const init=await neuralRequest(job,'init',{model,preference:neuralState.preference},model?[model]:[]);provider=init.provider;
-  let completed=plan.pairs.filter(p=>findNeuralClip(p.a,p.b)).length*neuralState.samples;
+  let completed=plan.pairs.filter(p=>findNeuralClip(p.a,p.b,plan)).length*neuralState.samples;
   for(const {a,b} of plan.pairs){
-   if(job.cancelled)throw Error('Cancelled');if(findNeuralClip(a,b))continue;
-   const first=cover(a.img,plan.w,plan.h).getContext('2d').getImageData(0,0,plan.w,plan.h).data,second=cover(b.img,plan.w,plan.h).getContext('2d').getImageData(0,0,plan.w,plan.h).data,frames=[];
+   if(job.cancelled)throw Error('Cancelled');if(findNeuralClip(a,b,plan))continue;
+   const source=neuralCanvas(0,plan.w,plan.h),first=cover(a.img,plan.w,plan.h,source).getContext('2d').getImageData(0,0,plan.w,plan.h).data,second=cover(b.img,plan.w,plan.h,source).getContext('2d').getImageData(0,0,plan.w,plan.h).data,frames=[];
    status('Generating neural sample '+(completed+1)+' / '+plan.generated+'…');
    const done=await neuralRequest(job,'interpolate',{first:first.buffer,second:second.buffer,width:plan.w,height:plan.h,count:neuralState.samples},[first.buffer,second.buffer],d=>{
     if(d.width!==plan.w||d.height!==plan.h||d.i!==frames.length+1||d.pixels.byteLength!==plan.w*plan.h*4)throw Error('Invalid neural frame received.');
-    const c=makeCanvas(plan.w,plan.h);c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(d.pixels),plan.w,plan.h),0,0);frames.push(c);
+    frames.push(packNeuralFrame(d.pixels,plan));
     completed++;provider=d.provider;status('Generated '+completed+' / '+plan.generated+' neural samples · '+provider);
    });
    if(frames.length!==neuralState.samples)throw Error('Neural generation returned an incomplete pair.');
-   neuralState.clips.set(neuralKey(a,b),{frames,w:plan.w,h:plan.h});provider=done.provider;refreshNeuralUI();
+   neuralState.clips.set(neuralKey(a,b,plan),{frames,w:plan.cw,h:plan.ch});provider=done.provider;refreshNeuralUI();
   }
   if(job.cancelled)throw Error('Cancelled');
   neuralState.active=true;neuralState.draw=null;status('RIFE sequence prepared · '+provider+'. Pure neural playback ready.');

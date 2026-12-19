@@ -5,7 +5,31 @@ const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8'),js=html.mat
 const plan=new Function(js.slice(js.indexOf('function neuralPairPlan('),js.indexOf('function neuralPlan('))+';return neuralPairPlan')();
 const frames=[{id:1},{id:2},{id:3}],segs=[{a:0,b:1},{a:1,b:2},{a:2,b:1},{a:1,b:0}];
 assert.equal(plan(segs,frames,256,144,7).pairs.length,2);assert.equal(plan(segs,frames,256,144,7).generated,14);
-assert(plan(segs,frames,768,768,31).error);
+const high=plan(segs,frames,768,768,31);
+assert.equal(high.error,null);assert.equal(high.generated,62);assert(high.cw<768&&high.ch<768);assert(high.bytes<=48*1024*1024);
+const many=Array.from({length:12},(_,i)=>({id:i+1})),links=many.map((_,i)=>({a:i,b:(i+1)%many.length}));
+for(const count of [7,15,31]){
+ const p=plan(links,many,256,256,count);assert.equal(p.error,null);assert.equal(p.generated,count*12);assert(p.bytes<=48*1024*1024);
+ if(count===31)assert(p.cw<256&&p.ch<256);else assert.equal(p.cw,256);
+}
+const packed=new Function(js.slice(js.indexOf('function packRGB('),js.indexOf('function packNeuralFrame('))+';return {packRGB,unpackRGB}')();
+const rgba=Uint8ClampedArray.from([13,27,88,255,230,2,45,255]);assert.equal(packed.packRGB(rgba).length,6);assert.deepEqual(packed.unpackRGB(packed.packRGB(rgba)),rgba);
+// Exercise the actual selection handler and generation gate with a stubbed DOM.
+const buttons=[3,7,15,31].map(n=>({dataset:{neuralSamples:String(n)},setAttribute(k,v){this[k]=v}}));
+const qualityButtons=[192,256,384,512,768].map(n=>({dataset:{neuralQuality:String(n)},setAttribute(k,v){this[k]=v}}));
+const elements=Object.fromEntries(['neuralPlan','useNeural','generateNeural','clearNeural','neuralNote'].map(id=>[id,{}]));
+const uiState={exporting:false},ns={active:false,quality:256,samples:7,clips:new Map(),draw:null};
+const choose=new Function('state','neuralState','document','$','window','neuralPlan','findNeuralClip','stop','render','status','resetFeedback','busy',
+ js.slice(js.indexOf('function refreshNeuralUI('),js.indexOf('function neuralBracket('))+
+ js.slice(js.indexOf('function chooseNeural('),js.indexOf("for(const button of document.querySelectorAll('[data-neural-quality]'))"))+';return {chooseNeural,refreshNeuralUI}')(
+ uiState,ns,{querySelectorAll:s=>s.includes('quality')?qualityButtons:buttons},id=>elements[id],{Worker:true},
+ ()=>plan(links,many,ns.quality,ns.quality,ns.samples),()=>null,()=>{},()=>{},()=>{},()=>{},false);
+for(const n of [15,31]){
+ choose.chooseNeural('samples',n);assert.equal(ns.samples,n);assert.equal(elements.generateNeural.disabled,false);
+ assert.equal(buttons.find(b=>Number(b.dataset.neuralSamples)===n)['aria-pressed'],'true');
+}
+choose.chooseNeural('quality',384);assert.equal(ns.quality,384);assert.equal(elements.generateNeural.disabled,false);
+uiState.exporting=true;choose.chooseNeural('samples',3);assert.equal(ns.samples,31);choose.refreshNeuralUI();assert.equal(elements.generateNeural.disabled,true);
 const bracket=new Function('clamp',js.slice(js.indexOf('function neuralBracket('),js.indexOf('function drawNeural('))+';return neuralBracket')((x)=>Math.min(1,Math.max(0,x)));
 assert.deepEqual(bracket(7,0),{lo:0,hi:1,blend:0});assert.deepEqual(bracket(7,1),{lo:7,hi:8,blend:1});assert.deepEqual(bracket(7,.5),{lo:4,hi:5,blend:0});
 const workerSource=fs.readFileSync(path.join(__dirname,'neural-worker.js'),'utf8');
@@ -33,13 +57,13 @@ function request(type,payload,transfer,onFrame){return new Promise((resolve,reje
 (async()=>{
  const bytes=Uint8Array.from(model).buffer;
  const ready=await request('init',{model:bytes,preference:'wasm'},[bytes]);assert.equal(ready.provider,'wasm');
- const width=93,height=65;function square(offset){const arr=new Uint8ClampedArray(width*height*4);for(let y=0;y<height;y++)for(let x=0;x<width;x++){let i=(y*width+x)*4,v=y>=18&&y<42&&x>=offset&&x<offset+24?255:0;arr[i]=arr[i+1]=arr[i+2]=v;arr[i+3]=255}return arr}
+ const width=93,height=65,count=Number(process.argv[3]||15);function square(offset){const arr=new Uint8ClampedArray(width*height*4);for(let y=0;y<height;y++)for(let x=0;x<width;x++){let i=(y*width+x)*4,v=y>=18&&y<42&&x>=offset&&x<offset+24?255:0;arr[i]=arr[i+1]=arr[i+2]=v;arr[i+3]=255}return arr}
  const A=square(6),B=square(45),sourceA=A.slice(),sourceB=B.slice(),generated=[];
- const done=await request('interpolate',{first:A.buffer,second:B.buffer,width,height,count:3},[A.buffer,B.buffer],d=>generated.push(d));
- assert.equal(done.provider,'wasm');assert.equal(generated.length,3);
- for(const [i,d] of generated.entries()){assert.equal(d.phase,(i+1)/4);assert.equal(d.pixels.byteLength,width*height*4);assert.equal(d.width,width);assert.equal(d.height,height)}
- const mid=new Uint8ClampedArray(generated[1].pixels);let distance=0;for(let i=0;i<mid.length;i+=4){distance+=Math.abs(mid[i]-(sourceA[i]+sourceB[i])*.5);assert.equal(mid[i+3],255)}
+ const done=await request('interpolate',{first:A.buffer,second:B.buffer,width,height,count},[A.buffer,B.buffer],d=>generated.push(d));
+ assert.equal(done.provider,'wasm');assert.equal(generated.length,count);
+ for(const [i,d] of generated.entries()){assert.equal(d.phase,(i+1)/(count+1));assert.equal(d.pixels.byteLength,width*height*4);assert.equal(d.width,width);assert.equal(d.height,height)}
+ const mid=new Uint8ClampedArray(generated[Math.floor(count/2)].pixels);let distance=0;for(let i=0;i<mid.length;i+=4){distance+=Math.abs(mid[i]-(sourceA[i]+sourceB[i])*.5);assert.equal(mid[i+3],255)}
  assert(distance>10000,'neural result unexpectedly equals a dissolve');
- assert.notDeepEqual(new Uint8ClampedArray(generated[0].pixels),new Uint8ClampedArray(generated[2].pixels));
- console.log('PASS: actual RIFE WebAssembly worker generated three distinct neural frames, cropped from 96×96 to 93×65; midpoint differs from ordinary crossfade by',Math.round(distance),'RGB-channel units.');
+ assert.notDeepEqual(new Uint8ClampedArray(generated[0].pixels),new Uint8ClampedArray(generated[count-1].pixels));
+ console.log('PASS: actual RIFE WebAssembly worker generated '+count+' distinct neural frames, cropped from 96×96 to 93×65; midpoint differs from ordinary crossfade by',Math.round(distance),'RGB-channel units.');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>worker.terminate());
