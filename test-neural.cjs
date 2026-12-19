@@ -17,18 +17,20 @@ const rgba=Uint8ClampedArray.from([13,27,88,255,230,2,45,255]);assert.equal(pack
 // Exercise the actual selection handler and generation gate with a stubbed DOM.
 const buttons=[3,7,15,31].map(n=>({dataset:{neuralSamples:String(n)},setAttribute(k,v){this[k]=v}}));
 const qualityButtons=[192,256,384,512,768].map(n=>({dataset:{neuralQuality:String(n)},setAttribute(k,v){this[k]=v}}));
-const elements=Object.fromEntries(['neuralPlan','useNeural','generateNeural','clearNeural','neuralNote','neuralLab','neuralTemporal','neuralLabStatus','prepareMotion','neuralMotion','neuralMotionStatus'].map(id=>[id,{}]));
-const uiState={exporting:false},ns={active:false,quality:256,samples:7,clips:new Map(),draw:null};
+const radiusButtons=['standard','wide','extreme','auto'].map(n=>({dataset:{neuralRadius:n},setAttribute(k,v){this[k]=v}}));
+const elements=Object.fromEntries(['neuralPlan','useNeural','generateNeural','clearNeural','neuralNote','neuralLab','neuralTemporal','neuralLabStatus','prepareMotion','neuralMotion','neuralMotionStatus','neuralRadiusStatus'].map(id=>[id,{}]));
+const uiState={exporting:false},ns={active:false,radius:'standard',quality:256,samples:7,clips:new Map(),draw:null};
 const choose=new Function('state','neuralState','document','$','window','neuralPlan','findNeuralClip','stop','render','status','resetFeedback','busy','neuralLabProgram',
  js.slice(js.indexOf('function refreshNeuralUI('),js.indexOf('function neuralBracket('))+
  js.slice(js.indexOf('function chooseNeural('),js.indexOf("for(const button of document.querySelectorAll('[data-neural-quality]'))"))+';return {chooseNeural,refreshNeuralUI}')(
- uiState,ns,{querySelectorAll:s=>s.includes('quality')?qualityButtons:buttons},id=>elements[id],{Worker:true},
+ uiState,ns,{querySelectorAll:s=>s.includes('quality')?qualityButtons:s.includes('radius')?radiusButtons:buttons},id=>elements[id],{Worker:true},
  ()=>plan(links,many,ns.quality,ns.quality,ns.samples),()=>null,()=>{},()=>{},()=>{},()=>{},false,true);
 for(const n of [15,31]){
  choose.chooseNeural('samples',n);assert.equal(ns.samples,n);assert.equal(elements.generateNeural.disabled,false);
  assert.equal(buttons.find(b=>Number(b.dataset.neuralSamples)===n)['aria-pressed'],'true');
 }
 choose.chooseNeural('quality',384);assert.equal(ns.quality,384);assert.equal(elements.generateNeural.disabled,false);
+for(const mode of ['wide','extreme','auto']){choose.chooseNeural('radius',mode);assert.equal(ns.radius,mode);assert.equal(radiusButtons.find(b=>b.dataset.neuralRadius===mode)['aria-pressed'],'true');assert.equal(elements.generateNeural.disabled,false)}
 uiState.exporting=true;choose.chooseNeural('samples',3);assert.equal(ns.samples,31);choose.refreshNeuralUI();assert.equal(elements.generateNeural.disabled,true);
 const atlasFns=new Function(js.slice(js.indexOf('function neuralAtlasLayout('),js.indexOf('function drawNeuralLab('))+';return {neuralAtlasLayout,resizePackedRGB,buildNeuralAtlas}')();
 for(const [w,h,count,max] of [[256,256,7,4096],[768,768,31,4096],[432,768,31,2048],[768,432,15,1024]]){
@@ -67,7 +69,27 @@ assert.throws(()=>validate({...moving,count:1,data:moving.data.buffer},2));
 assert(mf.packIntervals(Array.from({length:32},()=>({f:new Float32Array(512),r:new Float32Array(512)}))).data.byteLength*12<1024*1024);
 console.log('PASS: real micro-flow estimator recovers 6px/-3px translation in both directions, identical frames are exact zero; packed maps stay compact',med);
 const workerSource=fs.readFileSync(path.join(__dirname,'neural-worker.js'),'utf8');
-const core=new Function(workerSource.slice(workerSource.indexOf('function padRgb('),workerSource.indexOf('function message('))+';return {padRgb,cropRgb}')();
+const core=new Function(workerSource.slice(workerSource.indexOf('function padRgb('),workerSource.indexOf('function message('))+';return {padRgb,cropRgb,radiusSize,resizeRgbaArea,autoRadius}')();
+const radiusSizeMain=new Function(js.slice(js.indexOf('function neuralRadiusSize('),js.indexOf('function neuralPlan('))+';return neuralRadiusSize')();
+for(const [w,h] of [[256,144],[192,108],[768,432],[93,65],[108,192]])for(const mode of ['standard','wide','extreme','auto'])assert.deepEqual(core.radiusSize(w,h,mode),radiusSizeMain(w,h,mode));
+assert.deepEqual(core.radiusSize(384,256,'standard'),[384,256]);assert.deepEqual(core.radiusSize(384,256,'wide'),[192,128]);assert.deepEqual(core.radiusSize(384,256,'extreme'),[96,64]);
+const extremePlan=plan(links,many,768,432,31,...core.radiusSize(768,432,'extreme'));
+assert.equal(extremePlan.iw,192);assert.equal(extremePlan.ih,108);assert(extremePlan.bytes<48*1024*1024);
+assert.deepEqual(core.resizeRgbaArea(new Uint8ClampedArray([10,20,30,255,90,100,110,255]),2,1,1,1),new Uint8ClampedArray([50,60,70,255]));
+const wideWidth=384,wideHeight=256;
+function wideScene(cx,cy){
+ const a=new Uint8ClampedArray(wideWidth*wideHeight*4);
+ for(let y=0;y<wideHeight;y++)for(let x=0;x<wideWidth;x++){
+  const j=(y*wideWidth+x)*4,u=x-cx,v=y-cy,inside=u*u+v*v<36*36;
+  a[j]=inside?160+70*Math.sin(u*.18+v*.3):12;a[j+1]=inside?160+70*Math.sin(u*.23-v*.19):12;a[j+2]=inside?220:12;a[j+3]=255;
+ }return a;
+}
+const sceneCenter=wideScene(192,128);
+assert.equal(core.autoRadius(sceneCenter,sceneCenter,wideWidth,wideHeight).radius,'standard');
+assert.equal(core.autoRadius(wideScene(167,108),wideScene(217,148),wideWidth,wideHeight).radius,'standard');
+assert.equal(core.autoRadius(wideScene(120,108),wideScene(264,148),wideWidth,wideHeight).radius,'wide');
+assert.equal(core.autoRadius(wideScene(92,108),wideScene(292,148),wideWidth,wideHeight).radius,'extreme');
+console.log('PASS: fixed-canvas radius sizes, area resampling, compact cache, and pair-specific automatic radius selection.');
 const a=new Uint8ClampedArray([10,20,30,255,80,90,100,255]),p=core.padRgb(a,2,1);
 assert.equal(p.W,32);assert.equal(p.H,32);assert(Math.abs(p.data[31*32+31]-80/255)<1e-6);assert.deepEqual(core.cropRgb(p.data,p.W,p.H,2,1),a);
 console.log('PASS: neural pair planning, memory bounds, interpolation brackets, edge-replicated padding and crop.');
@@ -105,5 +127,25 @@ function request(type,payload,transfer,onFrame){return new Promise((resolve,reje
  const mw=width-1,mh=height-1,cropped=motionFrames.map(a=>Uint8Array.from({length:mw*mh},(_,i)=>a[Math.floor(i/mw)*width+i%mw]));
  const actualMotion=mf.analyze(cropped,mw,mh);assert.equal(actualMotion.count,count+1);assert(actualMotion.data.some(v=>v!==128));
  console.log('PASS: motion estimator processed the actual RIFE-generated frames and both originals.');
+ // Compare true RIFE midpoint predictions to a known large translated object.
+ function predictionMSE(d){
+  const p=new Uint8ClampedArray(d.pixels),w=d.width,h=d.height;let err=0;
+  for(let y=0;y<wideHeight;y++)for(let x=0;x<wideWidth;x++){
+   const sx=Math.max(0,Math.min(w-1,(x+.5)*w/wideWidth-.5)),sy=Math.max(0,Math.min(h-1,(y+.5)*h/wideHeight-.5)),x0=Math.floor(sx),y0=Math.floor(sy),x1=Math.min(w-1,x0+1),y1=Math.min(h-1,y0+1),fx=sx-x0,fy=sy-y0;
+   for(let k=0;k<3;k++){const u=(p[(y0*w+x0)*4+k]*(1-fx)+p[(y0*w+x1)*4+k]*fx)*(1-fy)+(p[(y1*w+x0)*4+k]*(1-fx)+p[(y1*w+x1)*4+k]*fx)*fy;err+=(u-sceneCenter[(y*wideWidth+x)*4+k])**2}
+  }
+  return err/(wideWidth*wideHeight*3);
+ }
+ async function renderWide(shift,radius){
+  const a=wideScene(192-shift/2,108),b=wideScene(192+shift/2,148);let frame;
+  const result=await request('interpolate',{first:a.buffer,second:b.buffer,width:wideWidth,height:wideHeight,count:1,radius},[a.buffer,b.buffer],d=>{frame=d});
+  const [w,h]=core.radiusSize(wideWidth,wideHeight,result.radius);
+  assert.equal(frame.width,w);assert.equal(frame.height,h);assert.equal(frame.pixels.byteLength,w*h*4);assert.equal(frame.radius,result.radius);
+  return {mse:predictionMSE(frame),radius:frame.radius};
+ }
+ const a144=await renderWide(144,'standard'),b144=await renderWide(144,'wide');
+ const a200=await renderWide(200,'standard'),b200=await renderWide(200,'extreme'),automatic=await renderWide(200,'auto');
+ assert(b144.mse<a144.mse*.85,[a144,b144]);assert(b200.mse<a200.mse*.5,[a200,b200]);assert.equal(automatic.radius,'extreme');assert(Math.abs(automatic.mse-b200.mse)<.01);
+ console.log('PASS: actual RIFE wide-motion benchmark, midpoint RGB MSE:',{standard144:Math.round(a144.mse),wide144:Math.round(b144.mse),standard200:Math.round(a200.mse),extreme200:Math.round(b200.mse),auto200:Math.round(automatic.mse)});
  console.log('PASS: actual RIFE WebAssembly worker generated '+count+' distinct neural frames, cropped from 96×96 to 93×65; midpoint differs from ordinary crossfade by',Math.round(distance),'RGB-channel units.');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>worker.terminate());

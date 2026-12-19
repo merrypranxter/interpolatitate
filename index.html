@@ -32,10 +32,13 @@
 <div class="panel" id="neural">
 <h2>Neural morph · RIFE</h2>
 <p>Generate real learned intermediate frames between your pictures. RIFE v4.9 runs on this device in a background worker; your images are not uploaded.</p>
-<div class="field"><label id="neuralQualityLabel">Neural long edge</label><div class="neural-choice" role="group" aria-labelledby="neuralQualityLabel">
+<div class="field"><label id="neuralQualityLabel">Base neural long edge</label><div class="neural-choice" role="group" aria-labelledby="neuralQualityLabel">
 <button data-neural-quality="192" aria-pressed="false"><strong>192 px</strong><small>Quick test</small></button><button data-neural-quality="256" aria-pressed="true"><strong>256 px</strong><small>Phone</small></button><button data-neural-quality="384" aria-pressed="false"><strong>384 px</strong><small>Sharper</small></button><button data-neural-quality="512" aria-pressed="false"><strong>512 px</strong><small>Intensive</small></button><button data-neural-quality="768" aria-pressed="false"><strong>768 px</strong><small>Desktop</small></button></div></div>
 <div class="field"><label id="neuralSamplesLabel">In-betweens per pair</label><div class="neural-choice" role="group" aria-labelledby="neuralSamplesLabel">
 <button data-neural-samples="3" aria-pressed="false"><strong>3</strong><small>Quick test</small></button><button data-neural-samples="7" aria-pressed="true"><strong>7</strong><small>Balanced</small></button><button data-neural-samples="15" aria-pressed="false"><strong>15</strong><small>Smoother</small></button><button data-neural-samples="31" aria-pressed="false"><strong>31</strong><small>Detailed motion</small></button></div></div>
+<div class="field"><label id="neuralRadiusLabel">Motion radius</label><div class="neural-choice" role="group" aria-labelledby="neuralRadiusLabel">
+<button data-neural-radius="standard" aria-pressed="true"><strong>Standard</strong><small>Full input detail</small></button><button data-neural-radius="wide" aria-pressed="false"><strong>Wide</strong><small>Half-scale motion</small></button><button data-neural-radius="extreme" aria-pressed="false"><strong>Extreme</strong><small>Quarter-scale motion</small></button><button data-neural-radius="auto" aria-pressed="false"><strong>Auto</strong><small>Estimate each pair</small></button></div></div>
+<p class="hint" id="neuralRadiusStatus">Standard runs RIFE at the chosen resolution. For larger jumps, try Wide or Extreme. Coarser inference can make large movements easier for the model, but reduces fine detail. No canvas zoom or shrink.</p>
 <div class="field"><label for="neuralProvider">Compute</label><select id="neuralProvider"><option value="auto">Automatic WebGPU / WASM</option><option value="wasm">CPU / WebAssembly</option></select></div>
 <p class="hint" id="neuralPlan">Import at least two images.</p>
 <button id="generateNeural" class="primary full">Generate neural transitions</button>
@@ -135,7 +138,7 @@ const defs={
  rankLocality:['Spatial locality',0,1,.01],plateDensity:['Plate density',4,32,1],plateSpin:['Plate rotation',-2,2,.01],frequencyMix:['Fourier influence',0,1,.01],frequencyDetail:['Fine-detail recovery',0,1.5,.01],
  chaos:['Correspondence chaos',0,2,.01],stretch:['Elastic stretch',0,2,.01],drift:['Regional drift',0,2,.01],blocks:['Hard seams',0,1,.01],chromatic:['RGB divergence',0,1,.01],spectral:['Contour interference',0,1,.01],seed:['Mutation seed',1,999,1]
 };
-const neuralState={active:false,lab:false,temporal:0,motion:1,quality:256,samples:7,preference:'auto',clips:new Map(),job:null,draw:null};
+const neuralState={active:false,lab:false,temporal:0,motion:1,radius:'standard',quality:256,samples:7,preference:'auto',clips:new Map(),job:null,draw:null};
 const state={frames:[],selected:0,time:0,duration:0,playing:false,settings:{...DEFAULT},feedback:{...FDEFAULT},mask:{...MDEFAULT},cycle:'loop',curve:'smooth',aspect:1,fit:'cover',exporting:false,previewLong:720};
 let cached=new Map(), flowCache=new Map(), rankCache=new Map(), spectrumCache=new Map(), currentPair=null, busy=false, lastTime=0, recording=null, bakeJob=null, recursionUndo=null;
 const status=(s)=>$('status').textContent=s+(fallback?(neuralState.active?' · Neural Canvas2D':' · Mathematical WebGL fallback'):'');
@@ -864,22 +867,26 @@ out.addEventListener('pointermove',e=>{if(!paintStroke||paintStroke.id!==e.point
 function finishPaint(e){if(paintStroke?.id===e.pointerId){paintStroke=null;try{if(out.hasPointerCapture(e.pointerId))out.releasePointerCapture(e.pointerId)}catch{}}}
 for(const type of ['pointerup','pointercancel','lostpointercapture'])out.addEventListener(type,finishPaint);
 // Neural samples are cached separately from editable keyframes. No source images are replaced.
-function neuralPairPlan(segments,frames,w,h,count){
+function neuralPairPlan(segments,frames,w,h,count,iw=w,ih=h){
  const pairs=[],seen=new Set();
  for(const s of segments){const a=frames[s.a],b=frames[s.b];if(!a||!b||a===b)continue;const k=String(Math.min(a.id,b.id))+'|'+Math.max(a.id,b.id);if(seen.has(k))continue;seen.add(k);pairs.push({a,b})}
  // Pack opaque frames as RGB rather than keeping a separate canvas for every sample.
- const generated=pairs.length*count,pixels=generated*w*h,budget=48*1024*1024;
+ const generated=pairs.length*count,pixels=generated*iw*ih,budget=48*1024*1024;
  const scale=Math.min(1,Math.sqrt(budget/Math.max(1,pixels*3)));
- const cw=scale===1?w:Math.max(1,Math.floor(w*scale)),ch=scale===1?h:Math.max(1,Math.floor(h*scale));
+ const cw=scale===1?iw:Math.max(1,Math.floor(iw*scale)),ch=scale===1?ih:Math.max(1,Math.floor(ih*scale));
  const bytes=generated*cw*ch*3;
  let error=null;if(!pairs.length)error='Import at least two images.';else if(Math.min(cw,ch)<32||bytes>budget)error='This sequence is too large even with the compact cache. Split it into shorter clips.';
- return {pairs,generated,pixels,w,h,cw,ch,bytes,error};
+ return {pairs,generated,pixels,w,h,iw,ih,cw,ch,bytes,error};
+}
+function neuralRadiusSize(w,h,radius){
+ const target=radius==='extreme'?.25:radius==='wide'?.5:1,scale=Math.min(1,Math.max(target,32/Math.min(w,h)));
+ return [Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale))];
 }
 function neuralPlan(){
- const [w,h]=sizeFor(neuralState.quality);
- return neuralPairPlan(getSegments(),state.frames,w,h,neuralState.samples);
+ const [w,h]=sizeFor(neuralState.quality),[iw,ih]=neuralRadiusSize(w,h,neuralState.radius);
+ return neuralPairPlan(getSegments(),state.frames,w,h,neuralState.samples,iw,ih);
 }
-function neuralKey(a,b,plan=neuralPlan()){return pairKey(a,b)+'|RIFE49|'+neuralState.quality+'|'+neuralState.samples+'|'+plan.cw+'x'+plan.ch}
+function neuralKey(a,b,plan=neuralPlan()){return pairKey(a,b)+'|RIFE49|'+neuralState.quality+'|'+neuralState.radius+'|'+neuralState.samples+'|'+plan.cw+'x'+plan.ch}
 function findNeuralClip(a,b,plan=neuralPlan()){
  if(a===b)return null;const k=neuralKey(a,b,plan),reverse=neuralKey(b,a,plan);
  if(neuralState.clips.has(k))return {clip:neuralState.clips.get(k),reverse:false,key:k};
@@ -895,8 +902,12 @@ function refreshNeuralUI(){
  if($('neuralMotionStatus').textContent!==motionText)$('neuralMotionStatus').textContent=motionText;
  $('prepareMotion').disabled=state.exporting||busy||!all||!neuralLabProgram||!window.Worker||!motionAllowed||motionReady===plan.pairs.length;
  $('neuralMotion').disabled=state.exporting||!neuralLabProgram||motionReady===0;
- const info=$('neuralPlan'),text=plan.error||ready+' / '+plan.pairs.length+' pairs prepared · '+plan.generated+' real neural samples · '+Math.ceil(plan.bytes/1048576)+' MB compact frame cache.'+(plan.cw!==plan.w||plan.ch!==plan.h?' Large sequence: model still runs at '+plan.w+'×'+plan.h+', cached samples are resized to '+plan.cw+'×'+plan.ch+' to fit memory.':'')+(state.exporting&&neuralState.job?' Settings unlock after generation or cancellation.':'');
+ const info=$('neuralPlan'),text=plan.error||ready+' / '+plan.pairs.length+' pairs prepared · '+plan.generated+' real neural samples · '+Math.ceil(plan.bytes/1048576)+' MB compact frame cache.'+(neuralState.radius==='auto'?' Auto selects per pair (up to '+plan.iw+'×'+plan.ih+').':' Model input '+plan.iw+'×'+plan.ih+'.')+(plan.cw!==plan.iw||plan.ch!==plan.ih?' Cache limited to '+plan.cw+'×'+plan.ch+' by memory.':'')+(state.exporting&&neuralState.job?' Settings unlock after generation or cancellation.':'');
  if(info.textContent!==text)info.textContent=text;
+ const resolved=plan.pairs.map(p=>findNeuralClip(p.a,p.b,plan)?.clip).filter(Boolean),radii={};
+ for(const clip of resolved)radii[clip.radius||'standard']=(radii[clip.radius||'standard']||0)+1;
+ const radiusText=neuralState.radius==='auto'?'Auto estimates image similarity and global shift. '+(resolved.length?'Prepared: '+Object.entries(radii).map(([k,n])=>n+' '+k).join(' · ')+'.':'It is a heuristic, so you can override it.'):neuralState.radius==='standard'?'Standard preserves the chosen RIFE input detail. For big jumps try Wide or Extreme.':'RIFE sees a smaller image across the same full canvas. Large jumps can be easier, but detail is softer; original keyframes stay intact.';
+ if($('neuralRadiusStatus').textContent!==radiusText)$('neuralRadiusStatus').textContent=radiusText;
  $('useNeural').checked=neuralState.active;$('useNeural').disabled=!all||state.exporting;
  $('generateNeural').disabled=state.exporting||busy||!!plan.error||!window.Worker;
  $('clearNeural').disabled=state.exporting||!neuralState.clips.size;
@@ -1082,11 +1093,12 @@ function startNeuralWorker(job,script='neural-worker.js'){
 function chooseNeural(setting,value){
  if(state.exporting||neuralState[setting]===value)return;
  stop();neuralState[setting]=value;neuralState.active=false;neuralState.draw=null;
- for(const button of document.querySelectorAll('[data-neural-'+setting+']'))button.setAttribute('aria-pressed',String(Number(button.dataset[setting==='quality'?'neuralQuality':'neuralSamples'])===value));
- refreshNeuralUI();render();status('Selected '+(setting==='quality'?value+' px neural quality':value+' real in-betweens per pair')+'. Generate to apply.');
+ for(const button of document.querySelectorAll('[data-neural-'+setting+']'))button.setAttribute('aria-pressed',String((setting==='radius'?button.dataset.neuralRadius:Number(button.dataset[setting==='quality'?'neuralQuality':'neuralSamples']))===value));
+ refreshNeuralUI();render();status('Selected '+(setting==='quality'?value+' px neural quality':setting==='radius'?value+' motion radius':value+' real in-betweens per pair')+'. Generate to apply.');
 }
 for(const button of document.querySelectorAll('[data-neural-quality]'))button.onclick=()=>chooseNeural('quality',Number(button.dataset.neuralQuality));
 for(const button of document.querySelectorAll('[data-neural-samples]'))button.onclick=()=>chooseNeural('samples',Number(button.dataset.neuralSamples));
+for(const button of document.querySelectorAll('[data-neural-radius]'))button.onclick=()=>chooseNeural('radius',button.dataset.neuralRadius);
 $('neuralLab').onchange=e=>{
  if(state.exporting||!neuralLabProgram)return;
  stop();neuralState.lab=e.target.checked;neuralState.draw=null;currentPair=null;resetFeedback();refreshNeuralUI();refreshPaintOverlay(true);render();
@@ -1147,13 +1159,17 @@ $('generateNeural').onclick=async()=>{
    if(job.cancelled)throw Error('Cancelled');if(findNeuralClip(a,b,plan))continue;
    const source=neuralCanvas(0,plan.w,plan.h),first=cover(a.img,plan.w,plan.h,source).getContext('2d').getImageData(0,0,plan.w,plan.h).data,second=cover(b.img,plan.w,plan.h,source).getContext('2d').getImageData(0,0,plan.w,plan.h).data,frames=[];
    status('Generating neural sample '+(completed+1)+' / '+plan.generated+'…');
-   const done=await neuralRequest(job,'interpolate',{first:first.buffer,second:second.buffer,width:plan.w,height:plan.h,count:neuralState.samples},[first.buffer,second.buffer],d=>{
-    if(d.width!==plan.w||d.height!==plan.h||d.i!==frames.length+1||d.pixels.byteLength!==plan.w*plan.h*4)throw Error('Invalid neural frame received.');
-    frames.push(packNeuralFrame(d.pixels,plan));
-    completed++;provider=d.provider;status('Generated '+completed+' / '+plan.generated+' neural samples · '+provider);
+   let actual=null;
+   const done=await neuralRequest(job,'interpolate',{first:first.buffer,second:second.buffer,width:plan.w,height:plan.h,count:neuralState.samples,radius:neuralState.radius},[first.buffer,second.buffer],d=>{
+    const resolved=d.radius||'standard',[iw,ih]=neuralRadiusSize(plan.w,plan.h,resolved);
+    if(!['standard','wide','extreme'].includes(resolved)||(neuralState.radius!=='auto'&&resolved!==neuralState.radius)||d.width!==iw||d.height!==ih||d.i!==frames.length+1||d.pixels.byteLength!==iw*ih*4)throw Error('Invalid neural frame received.');
+    if(!actual){const factor=Math.min(1,plan.cw/iw,plan.ch/ih);actual={w:iw,h:ih,cw:Math.max(1,Math.floor(iw*factor)),ch:Math.max(1,Math.floor(ih*factor)),radius:resolved,reason:d.reason||''};}
+    if(actual.w!==iw||actual.h!==ih||actual.radius!==resolved)throw Error('Inconsistent neural frame dimensions.');
+    frames.push(packNeuralFrame(d.pixels,actual));
+    completed++;provider=d.provider;status('Generated '+completed+' / '+plan.generated+' · '+resolved+' '+iw+'×'+ih+' · '+provider);
    });
-   if(frames.length!==neuralState.samples)throw Error('Neural generation returned an incomplete pair.');
-   neuralState.clips.set(neuralKey(a,b,plan),{frames,w:plan.cw,h:plan.ch});provider=done.provider;refreshNeuralUI();
+   if(frames.length!==neuralState.samples||!actual)throw Error('Neural generation returned an incomplete pair.');
+   neuralState.clips.set(neuralKey(a,b,plan),{frames,w:actual.cw,h:actual.ch,radius:actual.radius,modelW:actual.w,modelH:actual.h});provider=done.provider;refreshNeuralUI();
   }
   if(job.cancelled)throw Error('Cancelled');
   neuralState.active=true;neuralState.draw=null;status('RIFE sequence prepared · '+provider+'. '+(neuralState.lab?'Neural Lab':'Pure neural')+' playback ready.');
