@@ -26,3 +26,10 @@ for(const [cycle,scope,selected,depth,expected] of [
 assert(makePlan([{duration:.125},{duration:2}],'once','all',0,2).error);
 assert(makePlan(Array.from({length:8},()=>({duration:2})),'loop','all',0,2).error);
 console.log('PASS: recursion link counts, transition timing, minimum duration and memory cap.');
+
+const feedbackGain=new Function('clamp',js.slice(js.indexOf('function feedbackRetention('),js.indexOf('function applyFeedback('))+';return feedbackRetention')((v,a=0,b=1)=>Math.min(b,Math.max(a,v)));
+const f30=feedbackGain(.9,1/30,.5,true),f60=feedbackGain(.9,1/60,.5,true),f15=feedbackGain(.9,2/30,.5,true);
+assert(Math.abs(f30.retention-.9)<1e-12);assert(Math.abs(f60.retention**2-f30.retention)<1e-12);assert(Math.abs(f15.retention-f30.retention**2)<1e-12);
+for(const phase of [0,1])assert.equal(feedbackGain(.98,1/30,phase,true).retention,0);
+assert.equal(feedbackGain(.98,1/30,1,false).retention,.98);
+console.log('PASS: time-scaled feedback retention and exact keyframe protection.');

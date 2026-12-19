@@ -18,7 +18,7 @@
 <section class="viewer" aria-label="Morph preview"><div class="viewport" id="viewport"><canvas id="canvas" width="720" height="720"></canvas><div class="empty" id="empty"><strong>Choose at least two images.</strong><p>Or load the demo to see the morph engine in action.</p></div></div>
 <div class="transport"><div class="transport-row"><div><button id="play" aria-label="Play">▶</button> <button id="rewind" aria-label="Return to beginning">↺</button></div><span class="time" id="clock">0.00 / 0.00 s</span><button id="still">PNG ↓</button></div><input id="scrub" type="range" min="0" max="1" value="0" step=".0001" aria-label="Timeline playhead"><div class="status" id="status" role="status">Ready.</div></div></section>
 <section class="control">
-<nav class="tabbar" aria-label="Editor sections"><button class="active" data-tab="sequence">Sequence</button><button data-tab="morph">Morph</button><button data-tab="abuse">Abuse</button><button data-tab="temporal">Time Lab</button><button data-tab="export">Export</button></nav>
+<nav class="tabbar" aria-label="Editor sections"><button class="active" data-tab="sequence">Sequence</button><button data-tab="morph">Morph</button><button data-tab="abuse">Abuse</button><button data-tab="temporal">Time Lab</button><button data-tab="feedback">Feedback</button><button data-tab="export">Export</button></nav>
 <div class="panel active" id="sequence">
 <h2>Keyframes <span class="pill" id="count">0</span></h2>
 <div id="drop" class="drop" role="button" tabindex="0">Drop pictures or tap to import</div>
@@ -55,6 +55,16 @@
 <button id="undoRecursion" class="full" style="margin-top:8px">Restore pre-recursion sequence</button>
 <p class="hint">Duration stays the same. Generated frames use the current aspect ratio, timing curve, morph and abuse settings. Two passes allow ancestor bleed. You can repeat the process or edit the new keyframes like regular images.</p>
 </div>
+<div class="panel" id="feedback">
+<h2>Live temporal feedback</h2>
+<p>Each composited frame is carried into the next one. Play the sequence to let the image memory evolve.</p>
+<div class="preset-grid"><button data-fb-preset="ghost">Ghost tissue<small>Slow afterimages</small></button><button data-fb-preset="codec">Codec sludge<small>History-driven displacement</small></button><button data-fb-preset="vortex">Vortex memory<small>Spiraling recursive trails</small></button><button data-fb-preset="chroma">Chromatic infection<small>Color-separated echoes</small></button></div>
+<div class="field"><label for="fbMode">Feedback mechanism</label><select id="fbMode"><option value="smear">Recursive smear</option><option value="displace">History-driven displacement</option><option value="light">Luminous accumulation</option><option value="dark">Dark residue</option></select></div>
+<div id="feedbackSliders"></div>
+<label class="check"><input id="fbAnchor" type="checkbox" checked> Preserve exact keyframes</label>
+<div class="split"><button id="clearFeedback">Clear memory</button><button id="resetFeedbackControls">Reset feedback</button></div>
+<p class="hint" id="feedbackNotice">Feedback starts fresh after scrubbing, looping or changing settings. Export uses the same feedback loop; its trail can vary with recorded frame timing.</p>
+</div>
 <div class="panel" id="export">
 <h2>Render sequence</h2>
 <div class="split"><div class="field"><label for="resolution">Long edge</label><select id="resolution"><option value="720">720 px</option><option value="1080" selected>1080 px</option><option value="1440">1440 px</option></select></div><div class="field"><label for="fps">Frame rate</label><select id="fps"><option value="24">24 FPS</option><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select></div></div>
@@ -71,15 +81,16 @@
 'use strict';
 const $=id=>document.getElementById(id), canvas=$('canvas'), clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
 const DEFAULT={engine:'flow',edge:'locked',strength:1,blend:.5,curl:0,chaos:0,stretch:0,drift:0,blocks:0,chromatic:0,spectral:0,seed:13};
+const FDEFAULT={mode:'smear',amount:0,advection:.4,twist:0,expansion:0,split:0,anchor:true};
 const defs={
  strength:['Flow strength',0,3,.01],blend:['Blend softness',0,1,.01],curl:['Vortex / curl',0,2,.01],
  chaos:['Correspondence chaos',0,2,.01],stretch:['Elastic stretch',0,2,.01],drift:['Regional drift',0,2,.01],blocks:['Hard seams',0,1,.01],chromatic:['RGB divergence',0,1,.01],spectral:['Contour interference',0,1,.01],seed:['Mutation seed',1,999,1]
 };
-const state={frames:[],selected:0,time:0,duration:0,playing:false,settings:{...DEFAULT},cycle:'loop',curve:'smooth',aspect:1,fit:'cover',exporting:false,previewLong:720};
+const state={frames:[],selected:0,time:0,duration:0,playing:false,settings:{...DEFAULT},feedback:{...FDEFAULT},cycle:'loop',curve:'smooth',aspect:1,fit:'cover',exporting:false,previewLong:720};
 let cached=new Map(), flowCache=new Map(), currentPair=null, busy=false, lastTime=0, recording=null, bakeJob=null, recursionUndo=null;
 const status=(s)=>$('status').textContent=s+(fallback?' · Crossfade fallback (WebGL unavailable)':'');
 let gl=null;try{gl=canvas.getContext('webgl',{alpha:false,preserveDrawingBuffer:true,antialias:false})}catch{}
-let fallback=null,program,tex={},uniforms={};
+let fallback=null,program,tex={},uniforms={},quadBuffer,fbProgram=null,fbUniforms={},fbTextures=[],fbWidth=0,fbHeight=0,fbValid=false,fbLastTime=null,fbSignature='';
 const vertex='attribute vec2 p; varying vec2 v; void main(){v=.5*(p+1.);gl_Position=vec4(p,0.,1.);}';
 const frag=`#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -137,15 +148,100 @@ void main(){
 }`;
 function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
 function initGL(){program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,frag));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
- const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);const p=gl.getAttribLocation(program,'p');gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,2,gl.FLOAT,false,0,0);
+ quadBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quadBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);const p=gl.getAttribLocation(program,'p');gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,2,gl.FLOAT,false,0,0);
  for(const [i,name] of ['a','b','fa','fb'].entries()){tex[name]=gl.createTexture();gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex[name]);for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);gl.uniform1i(gl.getUniformLocation(program,name),i)}
  for(const k of ['t','strength','soft','curl','chaos','stretch','drift','blocks','chroma','spectral','seed','mode','aspect','edgeMode'])uniforms[k]=gl.getUniformLocation(program,k);
 }
 try{if(gl)initGL()}catch(e){console.error(e);gl=null}
 let out=canvas;
 if(!gl){out=document.createElement('canvas');out.id='canvas';out.width=720;out.height=720;canvas.replaceWith(out);fallback=out.getContext('2d');status('WebGL unavailable: crossfade-only fallback.')}
+const feedbackFrag=`#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v;
+uniform sampler2D uCurrent,uHistory;
+uniform float uRetention,uAdvection,uTwist,uExpansion,uSplit,uMode,uStep,uTime,uAspect;
+vec2 turn(vec2 p,float a){return mat2(cos(a),-sin(a),sin(a),cos(a))*p;}
+float limitAxis(float q,float delta){
+ float d=delta*smoothstep(0.,.075,min(q,1.-q));
+ float available=d>=0.?1.-q:q;
+ float knee=available*.72,room=available-knee,excess=max(0.,abs(d)-knee);
+ float travel=abs(d)<=knee?abs(d):knee+room*excess/max(room+excess,.000001);
+ return clamp(q+sign(d)*travel,0.,1.);
+}
+vec2 boundUV(vec2 q,vec2 p){vec2 d=p-q;return vec2(limitAxis(q.x,d.x),limitAxis(q.y,d.y));}
+void main(){
+ vec2 q=v;
+ vec3 current=texture2D(uCurrent,q).rgb;
+ vec2 c=q-.5;c.x*=uAspect;
+ float curl=uTwist*uStep*.045*(1.+.4*sin(length(c)*14.+uTime*2.));
+ vec2 warped=turn(c,curl)*exp(-uExpansion*uStep*.023);
+ warped.x/=uAspect;
+ vec2 drift=uAdvection*uStep*.012*vec2(sin(q.y*15.+uTime*3.),cos(q.x*18.-uTime*2.));
+ vec2 hp=warped+.5+drift;
+ vec2 split=uSplit*uStep*.008*vec2(cos(q.y*12.+uTime),sin(q.x*15.));
+ vec3 memory=vec3(texture2D(uHistory,boundUV(q,hp+split)).r,texture2D(uHistory,boundUV(q,hp)).g,texture2D(uHistory,boundUV(q,hp-split)).b);
+ vec3 inherited=memory;
+ if(uMode>.5&&uMode<1.5){
+  vec2 kick=(memory.rg-.5)*uAdvection*.045*uStep;
+  vec3 bent=texture2D(uCurrent,boundUV(q,q+kick)).rgb;
+  inherited=mix(memory,bent,.23);
+ }else if(uMode>1.5&&uMode<2.5){
+  inherited=max(current,memory*pow(.965,uStep));
+ }else if(uMode>2.5){
+  inherited=min(current,mix(memory,vec3(1.),.035*uStep));
+ }
+ gl_FragColor=vec4(clamp(mix(current,inherited,uRetention),0.,1.),1.);
+}`;
+function initFeedbackGL(){
+ if(!gl)return;
+ let p=gl.createProgram();gl.attachShader(p,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,feedbackFrag));gl.linkProgram(p);
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+ gl.useProgram(p);gl.bindBuffer(gl.ARRAY_BUFFER,quadBuffer);const attr=gl.getAttribLocation(p,'p');gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
+ for(const [i,n] of ['uCurrent','uHistory'].entries()){
+  const t=gl.createTexture();fbTextures.push(t);gl.activeTexture(gl.TEXTURE0+4+i);gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.uniform1i(gl.getUniformLocation(p,n),4+i);
+ }
+ for(const name of ['uRetention','uAdvection','uTwist','uExpansion','uSplit','uMode','uStep','uTime','uAspect'])fbUniforms[name]=gl.getUniformLocation(p,name);
+ fbProgram=p;
+}
+try{initFeedbackGL()}catch(e){console.warn('Feedback unavailable',e);fbProgram=null}
+function resetFeedback(){fbValid=false;fbLastTime=null;fbSignature=''}
+function feedbackKey(){return [state.cycle,state.curve,state.aspect,state.fit,state.frames.map(f=>f.id+':'+f.duration).join(','),JSON.stringify(state.settings),JSON.stringify(state.feedback)].join('|')}
+function ensureFeedbackBuffers(){
+ if(fbWidth===out.width&&fbHeight===out.height)return;
+ fbWidth=out.width;fbHeight=out.height;
+ for(let i=0;i<2;i++){gl.activeTexture(gl.TEXTURE0+4+i);gl.bindTexture(gl.TEXTURE_2D,fbTextures[i]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,fbWidth,fbHeight,0,gl.RGBA,gl.UNSIGNED_BYTE,null)}
+ resetFeedback();
+}
+function copyFeedback(i){
+ gl.activeTexture(gl.TEXTURE0+4+i);gl.bindTexture(gl.TEXTURE_2D,fbTextures[i]);
+ gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,fbWidth,fbHeight);
+}
+// Feedback gain is defined at 30 fps; exponentiation compensates for different frame intervals.
+function feedbackRetention(amount,seconds,phase,anchor){
+ const step=clamp(seconds*30,.125,6),x=clamp(Math.min(phase,1-phase)/.12,0,1),envelope=anchor?x*x*(3-2*x):1;
+ return {step,retention:Math.pow(clamp(amount,0,.98),step)*envelope};
+}
+function applyFeedback(time,phase,signature){
+ if(!fbProgram||state.feedback.amount<=0||state.frames.length<2){resetFeedback();return}
+ ensureFeedbackBuffers();
+ if(!fbValid||time<fbLastTime||signature!==fbSignature){
+  copyFeedback(1);const error=gl.getError();if(error!==gl.NO_ERROR)throw Error('Feedback framebuffer error '+error);fbValid=true;fbLastTime=time;fbSignature=signature;return;
+ }
+ const f=state.feedback,dt=time-fbLastTime;if(dt<=0)return;
+ const {step,retention}=feedbackRetention(f.amount,dt,phase,f.anchor);
+ // Base pass -> current texture; previous composite stays in history until after draw.
+ copyFeedback(0);gl.useProgram(fbProgram);
+ const vals={uRetention:retention,uAdvection:f.advection,uTwist:f.twist,uExpansion:f.expansion,uSplit:f.split,uMode:['smear','displace','light','dark'].indexOf(f.mode),uStep:step,uTime:time,uAspect:state.aspect};
+ for(const [name,value] of Object.entries(vals))gl.uniform1f(fbUniforms[name],value);
+ gl.viewport(0,0,out.width,out.height);gl.drawArrays(gl.TRIANGLES,0,6);
+ copyFeedback(1);fbLastTime=time;fbSignature=signature;
+}
 function sizeFor(long){let a=state.aspect;return a>=1?[long,Math.round(long/a/2)*2]:[Math.round(long*a/2)*2,long]}
-function resize(long=state.previewLong){const [w,h]=sizeFor(long);if(out.width!==w||out.height!==h){out.width=w;out.height=h;if(gl)gl.viewport(0,0,w,h)}}
+function resize(long=state.previewLong){const [w,h]=sizeFor(long);if(out.width!==w||out.height!==h){out.width=w;out.height=h;resetFeedback();if(gl)gl.viewport(0,0,w,h)}}
 function makeCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
 function cover(img,w,h){const c=makeCanvas(w,h),ctx=c.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#090810';ctx.fillRect(0,0,w,h);const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;if(state.fit==='stretch')ctx.drawImage(img,0,0,w,h);else{const s=state.fit==='contain'?Math.min(w/iw,h/ih):Math.max(w/iw,h/ih);ctx.drawImage(img,(w-iw*s)/2,(h-ih*s)/2,iw*s,ih*s)}return c}
 function gray(c){const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;const g=new Float32Array(c.width*c.height);for(let i=0;i<g.length;i++)g[i]=(.299*data[4*i]+.587*data[4*i+1]+.114*data[4*i+2])/255;return g}
@@ -198,8 +294,11 @@ function total(){return getSegments().reduce((s,x)=>s+x.d,0)}
 function locate(t){let seg=getSegments();if(!seg.length)return{a:0,b:0,t:0};let cur=Math.max(0,t);for(const s of seg){if(cur<s.d)return{...s,t:cur/s.d};cur-=s.d}return{...seg.at(-1),t:1}}
 function curve(t){switch(state.curve){case'smooth':return t*t*(3-2*t);case'in':return t*t;case'out':return 1-(1-t)**2;case'steps':return t===1?1:Math.floor(t*12)/12;default:return t}}
 function render(time=state.time){
- if(!state.frames.length){if(gl){gl.clearColor(.035,.03,.055,1);gl.clear(gl.COLOR_BUFFER_BIT)}else fallback.clearRect(0,0,out.width,out.height);return}
- const seg=locate(time),a=state.frames[seg.a],b=state.frames[seg.b];if(!a||!b)return;renderPair(a,b,seg.t);
+ if(!state.frames.length){resetFeedback();if(gl){gl.clearColor(.035,.03,.055,1);gl.clear(gl.COLOR_BUFFER_BIT)}else fallback.clearRect(0,0,out.width,out.height);return}
+ const seg=locate(time),a=state.frames[seg.a],b=state.frames[seg.b];if(!a||!b)return;
+ const active=!!fbProgram&&state.feedback.amount>0&&state.frames.length>1,signature=active?feedbackKey():'';
+ if(active&&fbValid&&signature===fbSignature&&time===fbLastTime&&fbWidth===out.width&&fbHeight===out.height)return;
+ renderPair(a,b,seg.t);if(active){try{applyFeedback(time,seg.t,signature)}catch(e){console.warn('Feedback stopped',e);fbProgram=null;resetFeedback();refreshFeedbackAvailability();renderPair(a,b,seg.t);status('Feedback unavailable on this device. Base morph preserved.')}}else resetFeedback();
 }
 function renderPair(a,b,phase,settings=state.settings){
  const key=pairKey(a,b);
@@ -210,8 +309,8 @@ function renderPair(a,b,phase,settings=state.settings){
 }
 function refreshTransport(){state.duration=total();state.time=clamp(state.time,0,state.duration);$('clock').textContent=state.time.toFixed(2)+' / '+state.duration.toFixed(2)+' s';$('scrub').value=state.duration?state.time/state.duration:0;$('play').disabled=state.frames.length<2||state.exporting;$('play').textContent=state.playing?'❚❚':'▶';$('empty').style.display=state.frames.length?'none':'grid';$('renderVideo').disabled=state.frames.length<2||state.exporting||!formats.length;$('still').disabled=!state.frames.length||state.exporting;refreshRecursion()}
 function stop(){state.playing=false;refreshTransport()}
-function invalidate(){cached.clear();flowCache.clear();currentPair=null}
-function jump(t){state.time=clamp(t,0,total());render();refreshTransport()}
+function invalidate(){cached.clear();flowCache.clear();currentPair=null;resetFeedback()}
+function jump(t){state.time=clamp(t,0,total());resetFeedback();render();refreshTransport()}
 function startOf(i){return state.frames.slice(0,i).reduce((s,f)=>s+f.duration,0)}
 function select(i){state.selected=clamp(i,0,Math.max(0,state.frames.length-1));renderTimeline();jump(startOf(state.selected))}
 function renderTimeline(){$('count').textContent=state.frames.length;$('timeline').replaceChildren();for(const [i,f] of state.frames.entries()){const el=document.createElement('div');el.className='frame'+(i===state.selected?' selected':'');el.draggable=true;const img=document.createElement('img');img.src=f.thumb;img.alt=f.name;img.onclick=()=>{stop();select(i)};const info=document.createElement('div');info.className='frame-info';const label=document.createElement('span');label.className='frame-name';label.textContent=(i+1)+' · '+f.duration.toFixed(2)+'s · '+f.name;const actions=document.createElement('div');actions.className='frame-actions';
@@ -229,7 +328,7 @@ function demoImage(i){const c=makeCanvas(820,820),ctx=c.getContext('2d');let gra
  for(let q=0;q<12;q++){ctx.save();ctx.rotate(q*Math.PI/6+i*.6);ctx.beginPath();for(let j=0;j<=220;j++){let u=j/220,a=u*Math.PI*2;let x=(115+68*Math.sin(a*(i+2)+q*.7))*Math.cos(a)+180,y=(110+54*Math.cos(a*(i+3)))*Math.sin(a);if(j===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.closePath();const g=ctx.createLinearGradient(-90,-170,280,200);g.addColorStop(0,['#ff68e6','#daff37','#a3ffe1'][i]);g.addColorStop(.55,['#75fbff','#eb5fff','#ff9b4a'][i]);g.addColorStop(1,'#31145c');ctx.fillStyle=g;ctx.globalAlpha=.38;ctx.fill();ctx.globalAlpha=.95;ctx.strokeStyle=['#eabeff','#7dffed','#fbd3af'][i];ctx.lineWidth=2;ctx.stroke();ctx.restore()}
  ctx.globalCompositeOperation='screen';for(let j=0;j<24;j++){ctx.beginPath();ctx.ellipse(0,0,35+j*10,125+j*4,j*.36+i*.7,0,Math.PI*2);ctx.strokeStyle='hsla('+((j*21+i*110)%360)+',100%,64%,.37)';ctx.lineWidth=1.2;ctx.stroke()}return c}
 $('demo').onclick=()=>{if(state.exporting||busy)return;if(state.frames.length&&!confirm('Replace the current sequence with demo images?'))return;resetProject();for(let i=0;i<3;i++)addImage(demoImage(i),'Demo '+(i+1));select(0);status('Demo ready. Try Liquid organs or Codec mangler.')}
-$('newProject').onclick=()=>{if(!state.exporting&&!busy&&(!state.frames.length||confirm('Clear all images and start over?'))){resetProject();Object.assign(state.settings,DEFAULT);syncSliders()}}
+$('newProject').onclick=()=>{if(!state.exporting&&!busy&&(!state.frames.length||confirm('Clear all images and start over?'))){resetProject();Object.assign(state.settings,DEFAULT);Object.assign(state.feedback,FDEFAULT);syncSliders();syncFeedback()}}
 $('add').onclick=()=>$('files').click();$('files').onchange=e=>addFiles(e.target.files);$('drop').onclick=()=>$('files').click();$('drop').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('files').click()}};for(const type of ['dragover','dragleave','drop'])$('drop').addEventListener(type,e=>{e.preventDefault();$('drop').classList.toggle('over',type==='dragover');if(type==='drop')addFiles(e.dataTransfer.files)});
 $('duration').oninput=e=>{const f=state.frames[state.selected];if(!f||state.exporting)return;f.duration=Math.max(.0625,Math.round(Number(e.target.value)*16)/16);e.target.value=f.duration;$('durationValue').textContent=f.duration.toFixed(2)+' s';state.duration=total();refreshTransport()};$('duration').onchange=()=>{renderTimeline();jump(state.time)}
 $('allDuration').onclick=()=>{if(state.exporting)return;const d=state.frames[state.selected]?.duration;if(!d)return;state.frames.forEach(f=>f.duration=d);renderTimeline();jump(state.time)}
@@ -253,16 +352,16 @@ const types=[['video/mp4;codecs=avc1.42E01E','MP4 (H.264)'],['video/mp4','MP4'],
 for(const [mime,label] of formats){const option=document.createElement('option');option.value=mime;option.textContent=label;$('format').append(option)}if(!formats.length){$('format').innerHTML='<option>Unavailable on this browser</option>';$('exportInfo').textContent='This browser cannot record canvas video. PNG export is still available.'}
 function download(blob,name){const link=document.createElement('a'),url=URL.createObjectURL(blob);link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 $('still').onclick=()=>{if(!state.frames.length||state.exporting)return;stop();render();out.toBlob(blob=>{if(blob)download(blob,'interpolatitate-'+Date.now()+'.png')},'image/png')}
-function setLocked(on,kind="export"){state.exporting=on;for(const el of document.querySelectorAll('.control input,.control select,.control button:not([data-tab]),header button,#scrub,#rewind')){if(el.id!=='cancelExport'&&el.id!=='cancelRecursion')el.disabled=on}if(!on)renderTimeline();$('cancelExport').style.display=on&&kind==='export'?'block':'none';$('cancelRecursion').style.display=on&&kind==='bake'?'block':'none';refreshTransport()}
+function setLocked(on,kind="export"){state.exporting=on;for(const el of document.querySelectorAll('.control input,.control select,.control button:not([data-tab]),header button,#scrub,#rewind')){if(el.id!=='cancelExport'&&el.id!=='cancelRecursion')el.disabled=on}if(!on)renderTimeline();$('cancelExport').style.display=on&&kind==='export'?'block':'none';$('cancelRecursion').style.display=on&&kind==='bake'?'block':'none';refreshTransport();refreshFeedbackAvailability()}
 $('cancelExport').onclick=()=>{if(recording)recording.cancelled=true};
 $('renderVideo').onclick=async()=>{
  if(state.exporting||state.frames.length<2||!formats.length)return;stop();const old=state.time,d=total(),fps=Number($('fps').value),res=Number($('resolution').value),mime=$('format').value,bitrate=Number($('bitrate').value);setLocked(true);const job={cancelled:false};recording=job;let stream,rec;
  try{
  status('Preparing motion fields…');await new Promise(r=>setTimeout(r,35));for(const s of getSegments()){if(job.cancelled)throw Error('Cancelled');getFlows(state.frames[s.a],state.frames[s.b]);await new Promise(r=>setTimeout(r,0))}
- resize(res);currentPair=null;render(0);stream=out.captureStream(fps);rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:bitrate});let chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};const done=new Promise((resolve,reject)=>{rec.onstop=()=>resolve();rec.onerror=e=>reject(e.error||Error('Recording failed'))});rec.start();let start=performance.now(),frame=-1;
+ resize(res);currentPair=null;resetFeedback();render(0);stream=out.captureStream(fps);rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:bitrate});let chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};const done=new Promise((resolve,reject)=>{rec.onstop=()=>resolve();rec.onerror=e=>reject(e.error||Error('Recording failed'))});rec.start();let start=performance.now(),frame=-1;
  await new Promise(resolve=>{function step(now){if(job.cancelled){resolve();return}const seconds=(now-start)/1000;const n=Math.min(Math.ceil(d*fps),Math.floor(seconds*fps));if(n!==frame){frame=n;state.time=Math.min(d,n/fps);render();refreshTransport();status('Recording '+Math.floor(clamp(seconds/d)*100)+'% · '+res+' px / '+fps+' fps')}if(seconds>=d+1/fps){resolve();return}requestAnimationFrame(step)}requestAnimationFrame(step)});
  rec.stop();await done;if(!job.cancelled){const actual=rec.mimeType||mime,blob=new Blob(chunks,{type:actual}),ext=actual.includes('mp4')?'mp4':'webm';if(!blob.size)throw Error('The browser produced an empty recording');download(blob,'interpolatitate-'+Date.now()+'.'+ext);status('Video saved as '+ext.toUpperCase()+'.')}else status('Recording cancelled.');
- }catch(e){if(rec?.state==='recording')rec.stop();status('Export: '+e.message)}finally{stream?.getTracks().forEach(t=>t.stop());recording=null;resize();currentPair=null;state.time=old;setLocked(false);render()}
+ }catch(e){if(rec?.state==='recording')rec.stop();status('Export: '+e.message)}finally{stream?.getTracks().forEach(t=>t.stop());recording=null;resize();currentPair=null;resetFeedback();state.time=old;setLocked(false);render()}
 };
 // Each generation is a real render of its two parents, not a crossfade shortcut.
 function recursionPlan(frames,cycle,scope,selected,depth){
@@ -339,7 +438,29 @@ $('undoRecursion').onclick=()=>{
  if(!confirm('Restore the sequence from before the last recursive generation? Later sequence edits will be discarded.'))return;
  stop();const old=recursionUndo;recursionUndo=null;state.frames=old.frames.map(copyFrame);state.selected=old.selected;state.time=old.time;invalidate();renderTimeline();jump(old.time);status('Pre-recursion sequence restored.');
 };
-resize();syncSliders();renderTimeline();render();requestAnimationFrame(tick);
+const fbDefs={amount:['Persistence',0,.98,.01],advection:['Advection',0,2,.01],twist:['Twist',-2,2,.01],expansion:['Expansion / contraction',-2,2,.01],split:['Chromatic echo',0,2,.01]};
+for(const [key,[label,min,max,step]] of Object.entries(fbDefs)){
+ const div=document.createElement('div');div.className='field';const l=document.createElement('label');l.htmlFor='feedback-'+key;l.textContent=label;
+ const value=document.createElement('output');value.id='feedback-'+key+'-val';l.append(value);
+ const input=document.createElement('input');input.type='range';input.id='feedback-'+key;input.min=min;input.max=max;input.step=step;
+ input.oninput=()=>{if(state.exporting||!fbProgram)return;state.feedback[key]=Number(input.value);value.textContent=state.feedback[key].toFixed(2);resetFeedback();render()};
+ div.append(l,input);$('feedbackSliders').append(div);
+}
+function refreshFeedbackAvailability(){
+ for(const k of document.querySelectorAll('#feedback input,#feedback select,#feedback button'))k.disabled=state.exporting||!fbProgram;
+ if(!fbProgram)$('feedbackNotice').textContent='Live feedback is unavailable on this device. The base morph still works.';
+}
+function syncFeedback(){
+ for(const k of Object.keys(fbDefs)){$('feedback-'+k).value=state.feedback[k];$('feedback-'+k+'-val').textContent=state.feedback[k].toFixed(2)}
+ $('fbMode').value=state.feedback.mode;$('fbAnchor').checked=state.feedback.anchor;resetFeedback();refreshFeedbackAvailability();render();
+}
+$('fbMode').onchange=e=>{if(state.exporting)return;state.feedback.mode=e.target.value;syncFeedback()};
+$('fbAnchor').onchange=e=>{if(state.exporting)return;state.feedback.anchor=e.target.checked;syncFeedback()};
+$('clearFeedback').onclick=()=>{if(state.exporting)return;resetFeedback();render();status('Frame memory cleared.')};
+$('resetFeedbackControls').onclick=()=>{if(state.exporting)return;state.feedback={...FDEFAULT};syncFeedback();status('Feedback reset.')};
+const fbPresets={ghost:{amount:.91,advection:.25},codec:{mode:'displace',amount:.94,advection:1.3,split:.35,anchor:false},vortex:{amount:.93,advection:.6,twist:1.25,expansion:.45},chroma:{mode:'light',amount:.96,advection:.7,twist:-.4,expansion:.25,split:1.6}};
+for(const b of document.querySelectorAll('[data-fb-preset]'))b.onclick=()=>{if(state.exporting||!fbProgram)return;state.feedback={...FDEFAULT,...fbPresets[b.dataset.fbPreset]};syncFeedback();status('Feedback preset loaded. Play to evolve memory.')};
+resize();syncSliders();syncFeedback();renderTimeline();render();requestAnimationFrame(tick);
 </script>
 </body>
 </html>
