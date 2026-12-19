@@ -32,9 +32,9 @@
 <div class="panel" id="morph">
 <h2>Morph engine</h2>
 <p>Motion fields are estimated from the images themselves, then warped in both directions. The match is approximate—not a generative AI model.</p>
-<div class="field"><label for="engine">Interpolation method</label><select id="engine"><option value="flow">Bidirectional motion flow</option><option value="mosaic">Block correspondence</option><option value="vortex">Vorticity warp</option><option value="crossfade">Crossfade reference</option></select></div>
-<div class="field"><label for="edge">Edge treatment</label><select id="edge"><option value="locked">Locked edges — full frame</option><option value="mirror">Reflect motion at edges</option><option value="raw">Raw edge smear (glitch)</option></select></div><div id="morphSliders"></div>
-<div class="group"><div class="group-title">Starting points <button id="resetMorph">Reset</button></div><div class="preset-grid" style="margin-top:10px"><button data-preset="clean">Clean morph<small>Soft bidirectional fields</small></button><button data-preset="viscous">Liquid organs<small>Elastic curl and stretch</small></button><button data-preset="blocks">Codec mangler<small>Hard-edged block motion</small></button><button data-preset="fissure">Pixel tectonics<small>Independent drifting plates</small></button></div></div>
+<div class="field"><label for="engine">Interpolation method</label><select id="engine"><option value="flow">Bidirectional motion flow</option><option value="mosaic">Block correspondence</option><option value="vortex">Vorticity warp</option><option value="rank">Luminance-rank transport</option><option value="voronoi">Voronoi plate morph</option><option value="fourier">Fourier phase metamorphosis</option><option value="crossfade">Crossfade reference</option></select></div>
+<div class="field"><label for="edge">Edge treatment</label><select id="edge"><option value="locked">Locked edges — full frame</option><option value="mirror">Reflect motion at edges</option><option value="raw">Raw edge smear (glitch)</option></select></div><p id="engineHint" class="hint"></p><div id="morphSliders"></div><div id="rankControls"></div><div id="plateControls"></div><div id="fourierControls"></div>
+<div class="group"><div class="group-title">Starting points <button id="resetMorph">Reset</button></div><div class="preset-grid" style="margin-top:10px"><button data-preset="clean">Clean morph<small>Soft bidirectional fields</small></button><button data-preset="viscous">Liquid organs<small>Elastic curl and stretch</small></button><button data-preset="blocks">Codec mangler<small>Hard-edged block motion</small></button><button data-preset="fissure">Pixel tectonics<small>Independent drifting plates</small></button><button data-preset="rankfall">Rank avalanche<small>Brightness-sorted transport</small></button><button data-preset="plates">Shattered membrane<small>Moving Voronoi cells</small></button><button data-preset="fourier">Phase ghosts<small>Frequency-space metamorphosis</small></button></div></div>
 </div>
 <div class="panel" id="abuse">
 <h2>Algorithm abuse</h2>
@@ -80,14 +80,15 @@
 <script>
 'use strict';
 const $=id=>document.getElementById(id), canvas=$('canvas'), clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
-const DEFAULT={engine:'flow',edge:'locked',strength:1,blend:.5,curl:0,chaos:0,stretch:0,drift:0,blocks:0,chromatic:0,spectral:0,seed:13};
+const DEFAULT={engine:'flow',edge:'locked',strength:1,blend:.5,curl:0,chaos:0,stretch:0,drift:0,blocks:0,chromatic:0,spectral:0,seed:13,rankLocality:.25,plateDensity:12,plateSpin:.8,frequencyMix:1,frequencyDetail:.65};
 const FDEFAULT={mode:'smear',amount:0,advection:.4,twist:0,expansion:0,split:0,anchor:true};
 const defs={
  strength:['Flow strength',0,3,.01],blend:['Blend softness',0,1,.01],curl:['Vortex / curl',0,2,.01],
+ rankLocality:['Spatial locality',0,1,.01],plateDensity:['Plate density',4,32,1],plateSpin:['Plate rotation',-2,2,.01],frequencyMix:['Fourier influence',0,1,.01],frequencyDetail:['Fine-detail recovery',0,1.5,.01],
  chaos:['Correspondence chaos',0,2,.01],stretch:['Elastic stretch',0,2,.01],drift:['Regional drift',0,2,.01],blocks:['Hard seams',0,1,.01],chromatic:['RGB divergence',0,1,.01],spectral:['Contour interference',0,1,.01],seed:['Mutation seed',1,999,1]
 };
 const state={frames:[],selected:0,time:0,duration:0,playing:false,settings:{...DEFAULT},feedback:{...FDEFAULT},cycle:'loop',curve:'smooth',aspect:1,fit:'cover',exporting:false,previewLong:720};
-let cached=new Map(), flowCache=new Map(), currentPair=null, busy=false, lastTime=0, recording=null, bakeJob=null, recursionUndo=null;
+let cached=new Map(), flowCache=new Map(), rankCache=new Map(), spectrumCache=new Map(), currentPair=null, busy=false, lastTime=0, recording=null, bakeJob=null, recursionUndo=null;
 const status=(s)=>$('status').textContent=s+(fallback?' · Crossfade fallback (WebGL unavailable)':'');
 let gl=null;try{gl=canvas.getContext('webgl',{alpha:false,preserveDrawingBuffer:true,antialias:false})}catch{}
 let fallback=null,program,tex={},uniforms={},quadBuffer,fbProgram=null,fbUniforms={},fbTextures=[],fbWidth=0,fbHeight=0,fbValid=false,fbLastTime=null,fbSignature='';
@@ -98,11 +99,11 @@ precision highp float;
 precision mediump float;
 #endif
 varying vec2 v;
-uniform sampler2D a,b,fa,fb;
-uniform float t,strength,soft,curl,chaos,stretch,drift,blocks,chroma,spectral,seed,mode,aspect,edgeMode;
+uniform sampler2D a,b,fa,fb,spectrumAtlas;
+uniform float t,strength,soft,curl,chaos,stretch,drift,blocks,chroma,spectral,seed,mode,aspect,edgeMode,plateDensity,plateSpin,frequencyMix,frequencyDetail,spectrumSize,spectrumReverse;
 vec2 rot(vec2 p,float a){return mat2(cos(a),-sin(a),sin(a),cos(a))*p;}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+seed)*4375.857);}
-vec2 flow(sampler2D f,vec2 q){return (texture2D(f,clamp(q,0.,1.)).rg*255.-128.)/127.*.35;}
+vec2 flow(sampler2D f,vec2 q){return (texture2D(f,clamp(q,0.,1.)).rg*255.-128.)/127.*(mode>3.5&&mode<4.5?.99:.35);}
 vec2 field(vec2 q){
  float mid=sin(3.14159265*t);vec2 cell=floor(q*vec2(19.,19.)+seed);
  float n=hash(cell), n2=hash(cell+12.);vec2 k=vec2(n,n2)-.5;
@@ -132,17 +133,41 @@ vec2 safeUV(vec2 base,vec2 p){
 vec3 sampleColor(sampler2D s,vec2 base,vec2 p,vec2 shift){
  return vec3(texture2D(s,safeUV(base,p+shift)).r,texture2D(s,safeUV(base,p)).g,texture2D(s,safeUV(base,p-shift)).b);
 }
+vec4 voronoiSite(vec2 q,float mid){
+ vec2 grid=plateDensity*vec2(max(1.,aspect),max(1.,1./aspect));vec2 cell=floor(q*grid);float best=1.e6;vec4 site=vec4(q,q);
+ for(int y=-1;y<=1;y++){for(int x=-1;x<=1;x++){
+  vec2 id=cell+vec2(float(x),float(y));vec2 p=(id+.18+.64*vec2(hash(id+3.),hash(id+37.)))/grid;
+  vec2 adv=clamp(flow(fa,p)*strength*mid*.24,-.32/grid,.32/grid);vec2 moved=p+adv;
+  vec2 delta=(q-moved)*grid;float dist=dot(delta,delta);if(dist<best){best=dist;site=vec4(p,moved);}
+ }}return site;
+}
+vec3 spectrumFrame(vec2 q,float index){
+ vec2 tile=vec2(mod(index,4.),floor(index/4.));vec2 uv=(tile*spectrumSize+clamp(q,0.,1.)*(spectrumSize-1.)+.5)/(4.*spectrumSize);
+ return texture2D(spectrumAtlas,uv).rgb;
+}
+vec3 spectrumSample(vec2 q,float phase){
+ float f=clamp(mix(phase,1.-phase,spectrumReverse),0.,1.)*15.;float i=floor(f);
+ return mix(spectrumFrame(q,i),spectrumFrame(q,min(15.,i+1.)),fract(f));
+}
+vec3 highDetail(sampler2D s,vec2 q,vec2 p){
+ vec2 radius=vec2(.009/max(1.,aspect),.009*min(1.,aspect));vec3 center=texture2D(s,safeUV(q,p)).rgb;
+ vec3 low=.25*(texture2D(s,safeUV(q,p+vec2(radius.x,0.))).rgb+texture2D(s,safeUV(q,p-vec2(radius.x,0.))).rgb+texture2D(s,safeUV(q,p+vec2(0.,radius.y))).rgb+texture2D(s,safeUV(q,p-vec2(0.,radius.y))).rgb);
+ return center-low;
+}
 void main(){
  vec2 q=vec2(v.x,1.-v.y);if(t<=.00001){gl_FragColor=texture2D(a,q);return;}if(t>=.99999){gl_FragColor=texture2D(b,q);return;}
- if(mode>2.5){gl_FragColor=mix(texture2D(a,q),texture2D(b,q),t);return;}
+ if(mode>2.5&&mode<3.5){gl_FragColor=mix(texture2D(a,q),texture2D(b,q),t);return;}
  float mid=sin(t*3.14159265);float steps=mix(36.,12.,blocks);if(mode>.5&&mode<1.5)steps=22.;
  vec2 qc=mix(q,(floor(q*steps)+.5)/steps,max(blocks,mode>.5&&mode<1.5?1.:0.));
- vec2 f=flow(fa,qc),g=flow(fb,qc);float mv=mode>2.5?0.:strength;
+ vec4 plate=vec4(q,q);if(mode>4.5&&mode<5.5){plate=voronoiSite(q,mid);qc=plate.xy;}
+ vec2 f=flow(fa,qc),g=flow(fb,qc);float mv=mode>5.5?0.:strength;
  vec2 d=field(q);float reg=hash(floor(q*16.));float local=clamp(t+drift*(reg-.5)*mid*.65,0.,1.);
  vec2 pA=q-f*local*mv+d*local, pB=q-g*(1.-local)*mv-d*(1.-local);
+ if(mode>4.5&&mode<5.5){vec2 arm=(q-plate.zw)*vec2(aspect,1.);float angle=plateSpin*mid*(hash(plate.xy*100.)-.5)*2.4;vec2 spinA=rot(arm,angle*local)-arm,spinB=rot(arm,-angle*(1.-local))-arm;spinA.x/=aspect;spinB.x/=aspect;pA+=spinA;pB+=spinB;}
  float m=mix(smoothstep(.16,.84,local),local,soft);
  vec2 shift=vec2(chroma*mid*.017*cos(q.y*24.+seed),chroma*mid*.011*sin(q.x*17.));
  vec3 c=mix(sampleColor(a,q,pA,shift),sampleColor(b,q,pB,-shift),m);
+ if(mode>5.5){vec2 sp=q+d*.5;vec3 low=spectrumSample(safeUV(q,sp),local);if(chroma>.0001){low.r=spectrumSample(safeUV(q,sp+shift),local).r;low.b=spectrumSample(safeUV(q,sp-shift),local).b;}vec3 detail=mix(highDetail(a,q,pA),highDetail(b,q,pB),m);c=mix(c,clamp(low+frequencyDetail*detail,0.,1.),frequencyMix);}
  c+=spectral*mid*.14*cos(32.*vec3(c.r,c.g,c.b)+vec3(0.,2.1,4.2)+seed*.01);
  gl_FragColor=vec4(clamp(c,0.,1.),1.);
 }`;
@@ -150,7 +175,8 @@ function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,sou
 function initGL(){program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,frag));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
  quadBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quadBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);const p=gl.getAttribLocation(program,'p');gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,2,gl.FLOAT,false,0,0);
  for(const [i,name] of ['a','b','fa','fb'].entries()){tex[name]=gl.createTexture();gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex[name]);for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);gl.uniform1i(gl.getUniformLocation(program,name),i)}
- for(const k of ['t','strength','soft','curl','chaos','stretch','drift','blocks','chroma','spectral','seed','mode','aspect','edgeMode'])uniforms[k]=gl.getUniformLocation(program,k);
+ tex.spectrumAtlas=gl.createTexture();gl.activeTexture(gl.TEXTURE0+6);gl.bindTexture(gl.TEXTURE_2D,tex.spectrumAtlas);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));gl.uniform1i(gl.getUniformLocation(program,'spectrumAtlas'),6);
+ for(const k of ['t','strength','soft','curl','chaos','stretch','drift','blocks','chroma','spectral','seed','mode','aspect','edgeMode','plateDensity','plateSpin','frequencyMix','frequencyDetail','spectrumSize','spectrumReverse'])uniforms[k]=gl.getUniformLocation(program,k);
 }
 try{if(gl)initGL()}catch(e){console.error(e);gl=null}
 let out=canvas;
@@ -289,6 +315,105 @@ function makePair(a,b){
  cached.set(key,p);while(cached.size>3)cached.delete(cached.keys().next().value);return p
 }
 function upload(p){if(!gl)return;for(const [i,n] of ['a','b','fa','fb'].entries()){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex[n]);if(i<2)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,p[n]||p.a);else{let f=p[n];gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,f.w,f.h,0,gl.RGBA,gl.UNSIGNED_BYTE,f.data)}}}
+// Rank transport: a bijective quantile match on a 16×16 lattice, with a
+// Hilbert-order spatial regularizer. Each lattice site has one partner.
+function hilbertOrder(n,x,y){
+ let d=0;for(let s=n/2;s>=1;s>>=1){const rx=(x&s)?1:0,ry=(y&s)?1:0;d+=s*s*((3*rx)^ry);if(!ry){if(rx){x=n-1-x;y=n-1-y}const q=x;x=y;y=q}}
+ return d;
+}
+function rankPermutation(A,B,n,locality){
+ const len=n*n,order=data=>Array.from({length:len},(_,i)=>i).sort((i,j)=>{
+  const si=data[i]+locality*.7*hilbertOrder(n,i%n,Math.floor(i/n))/len;
+  const sj=data[j]+locality*.7*hilbertOrder(n,j%n,Math.floor(j/n))/len;
+  return si-sj||i-j;
+ });
+ const aa=order(A),bb=order(B),map=new Int32Array(len),reverse=new Int32Array(len);
+ for(let i=0;i<len;i++){map[aa[i]]=bb[i];reverse[bb[i]]=aa[i]}
+ return {map,reverse};
+}
+function encodeRank(map,n){
+ const data=new Uint8Array(n*n*4);
+ for(let i=0;i<map.length;i++){const j=map[i],dx=(j%n-i%n)/n,dy=(Math.floor(j/n)-Math.floor(i/n))/n,k=i*4;data[k]=Math.round(128+127*clamp(dx/.99,-1,1));data[k+1]=Math.round(128+127*clamp(dy/.99,-1,1));data[k+3]=255}
+ return {data,w:n,h:n};
+}
+function normalizedPixels(frame,n){
+ const view=cover(frame.img,...sizeFor(n)),c=makeCanvas(n,n),ctx=c.getContext('2d',{willReadFrequently:true});
+ ctx.drawImage(view,0,0,n,n);return ctx.getImageData(0,0,n,n).data;
+}
+function lumaGrid(pixels){const out=new Float32Array(pixels.length/4);for(let i=0;i<out.length;i++)out[i]=(.299*pixels[i*4]+.587*pixels[i*4+1]+.114*pixels[i*4+2])/255;return out}
+function getRankFlows(a,b,locality){
+ const n=16,key=pairKey(a,b)+'|'+locality,reverse=pairKey(b,a)+'|'+locality;
+ if(rankCache.has(key))return rankCache.get(key);
+ if(rankCache.has(reverse)){const r=rankCache.get(reverse);return {fa:r.fb,fb:r.fa}}
+ const A=lumaGrid(normalizedPixels(a,n)),B=lumaGrid(normalizedPixels(b,n)),perm=rankPermutation(A,B,n,locality),p={fa:encodeRank(perm.map,n),fb:encodeRank(perm.reverse,n)};
+ rankCache.set(key,p);while(rankCache.size>48)rankCache.delete(rankCache.keys().next().value);return p;
+}
+// Radix-2 complex FFT, separable 2D transform, and conjugate-symmetric phase interpolation.
+function fft1D(re,im,inverse){
+ const n=re.length;
+ for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){let a=re[i];re[i]=re[j];re[j]=a;a=im[i];im[i]=im[j];im[j]=a}}
+ for(let len=2;len<=n;len<<=1){const ang=(inverse?2:-2)*Math.PI/len,cr=Math.cos(ang),ci=Math.sin(ang);for(let i=0;i<n;i+=len){let wr=1,wi=0;for(let j=0;j<len/2;j++){const u=i+j,v=u+len/2,tr=wr*re[v]-wi*im[v],ti=wr*im[v]+wi*re[v];re[v]=re[u]-tr;im[v]=im[u]-ti;re[u]+=tr;im[u]+=ti;const next=wr*cr-wi*ci;wi=wr*ci+wi*cr;wr=next}}}
+ if(inverse)for(let i=0;i<n;i++){re[i]/=n;im[i]/=n}
+}
+function fft2D(re,im,n,inverse){
+ for(let y=0;y<n;y++)fft1D(re.subarray(y*n,(y+1)*n),im.subarray(y*n,(y+1)*n),inverse);
+ const rr=new Float64Array(n),ii=new Float64Array(n);
+ for(let x=0;x<n;x++){for(let y=0;y<n;y++){rr[y]=re[y*n+x];ii[y]=im[y*n+x]}fft1D(rr,ii,inverse);for(let y=0;y<n;y++){re[y*n+x]=rr[y];im[y*n+x]=ii[y]}}
+}
+function fourierChannel(pixels,n,channel){
+ const re=new Float64Array(n*n),im=new Float64Array(n*n);for(let i=0;i<re.length;i++)re[i]=pixels[i*4+channel]/255;
+ fft2D(re,im,n,false);return {re,im};
+}
+function preparePhase(A,B,n){
+ const list=[];for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const i=y*n+x,j=((n-y)%n)*n+(n-x)%n;if(i>j)continue;
+  if(i===j){list.push({i,j,a:A.re[i],b:B.re[i],real:true});continue}
+  const m0=Math.hypot(A.re[i],A.im[i]),m1=Math.hypot(B.re[i],B.im[i]);
+  let p0=Math.atan2(A.im[i],A.re[i]),p1=Math.atan2(B.im[i],B.re[i]);
+  if(m0<1.e-8)p0=p1;if(m1<1.e-8)p1=p0;
+  const delta=Math.atan2(Math.sin(p1-p0),Math.cos(p1-p0));
+  list.push({i,j,m0,m1,p0,delta});
+ }return list;
+}
+function interpolatePhase(list,n,t){
+ const re=new Float64Array(n*n),im=new Float64Array(n*n);
+ for(const p of list){const {i,j}=p;if(p.real){re[i]=p.a+(p.b-p.a)*t;continue}const m=p.m0+(p.m1-p.m0)*t,phase=p.p0+p.delta*t,a=m*Math.cos(phase),b=m*Math.sin(phase);re[i]=re[j]=a;im[i]=b;im[j]=-b}
+ fft2D(re,im,n,true);return {re,im};
+}
+function buildSpectrumAtlas(A,B,n){
+ const w=n*4,rgba=new Uint8Array(w*w*4);
+ for(let i=3;i<rgba.length;i+=4)rgba[i]=255;
+ for(let c=0;c<3;c++){
+  const phase=preparePhase(fourierChannel(A,n,c),fourierChannel(B,n,c),n);
+  for(let f=0;f<16;f++){
+   const {re}=interpolatePhase(phase,n,f/15),ox=(f%4)*n,oy=Math.floor(f/4)*n;
+   for(let y=0;y<n;y++)for(let x=0;x<n;x++)rgba[((oy+y)*w+ox+x)*4+c]=Math.round(clamp(re[y*n+x])*255);
+  }
+ }
+ return {data:rgba,w,h:w,tile:n};
+}
+function getFourierAtlas(a,b){
+ const n=state.frames.length>12?64:128,key=pairKey(a,b)+'|'+n,reverse=pairKey(b,a)+'|'+n;
+ if(spectrumCache.has(key))return {atlas:spectrumCache.get(key),reverse:0,key};
+ if(spectrumCache.has(reverse))return {atlas:spectrumCache.get(reverse),reverse:1,key:reverse};
+ const atlas=buildSpectrumAtlas(normalizedPixels(a,n),normalizedPixels(b,n),n);
+ spectrumCache.set(key,atlas);while(spectrumCache.size>(n===64?48:16))spectrumCache.delete(spectrumCache.keys().next().value);
+ return {atlas,reverse:0,key};
+}
+function uploadFlowPair(p){
+ for(const [i,name] of ['fa','fb'].entries()){const f=p[name];gl.activeTexture(gl.TEXTURE0+2+i);gl.bindTexture(gl.TEXTURE_2D,tex[name]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,f.w,f.h,0,gl.RGBA,gl.UNSIGNED_BYTE,f.data)}
+}
+function prepareEngine(a,b,s,phase){
+ if(!gl)return {spectrumSize:128,spectrumReverse:0};
+ const family=s.engine==='rank'?'rank|'+s.rankLocality:'base';
+ if(currentPair.family!==family){uploadFlowPair(family.startsWith('rank')&&a!==b?getRankFlows(a,b,s.rankLocality):currentPair);currentPair.family=family}
+ if(s.engine==='fourier'&&a!==b&&phase>.00001&&phase<.99999){
+  const f=getFourierAtlas(a,b);
+  if(currentPair.atlasKey!==f.key){gl.activeTexture(gl.TEXTURE0+6);gl.bindTexture(gl.TEXTURE_2D,tex.spectrumAtlas);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,f.atlas.w,f.atlas.h,0,gl.RGBA,gl.UNSIGNED_BYTE,f.atlas.data);currentPair.atlasKey=f.key}
+  return {spectrumSize:f.atlas.tile,spectrumReverse:f.reverse};
+ }
+ return {spectrumSize:128,spectrumReverse:0};
+}
 function getSegments(){const F=state.frames,n=F.length,seg=[];if(n<2)return seg;for(let i=0;i<n-1;i++)seg.push({a:i,b:i+1,d:F[i].duration});if(state.cycle==='loop')seg.push({a:n-1,b:0,d:F[n-1].duration});if(state.cycle==='pingpong')for(let i=n-2;i>=0;i--)seg.push({a:i+1,b:i,d:F[i].duration});return seg}
 function total(){return getSegments().reduce((s,x)=>s+x.d,0)}
 function locate(t){let seg=getSegments();if(!seg.length)return{a:0,b:0,t:0};let cur=Math.max(0,t);for(const s of seg){if(cur<s.d)return{...s,t:cur/s.d};cur-=s.d}return{...seg.at(-1),t:1}}
@@ -302,14 +427,14 @@ function render(time=state.time){
 }
 function renderPair(a,b,phase,settings=state.settings){
  const key=pairKey(a,b);
- if(currentPair?.key!==key){const p=makePair(a,b);currentPair={key,...p};upload(p)}
- const t=curve(clamp(phase)),s=settings;
- if(gl){gl.viewport(0,0,out.width,out.height);gl.useProgram(program);const vals={t,strength:s.strength,soft:s.blend,curl:s.curl,chaos:s.chaos,stretch:s.stretch,drift:s.drift,blocks:s.blocks,chroma:s.chromatic,spectral:s.spectral,seed:s.seed,mode:['flow','mosaic','vortex','crossfade'].indexOf(s.engine),aspect:state.aspect,edgeMode:['locked','mirror','raw'].indexOf(s.edge)};for(const [name,val] of Object.entries(vals))gl.uniform1f(uniforms[name],val);gl.drawArrays(gl.TRIANGLES,0,6)}
+ if(currentPair?.key!==key){const p=makePair(a,b);currentPair={key,...p,family:'base',atlasKey:null};upload(p)}
+ const t=curve(clamp(phase)),s=settings,engineData=prepareEngine(a,b,s,t);
+ if(gl){gl.viewport(0,0,out.width,out.height);gl.useProgram(program);const vals={t,strength:s.strength,soft:s.blend,curl:s.curl,chaos:s.chaos,stretch:s.stretch,drift:s.drift,blocks:s.blocks,chroma:s.chromatic,spectral:s.spectral,seed:s.seed,mode:['flow','mosaic','vortex','crossfade','rank','voronoi','fourier'].indexOf(s.engine),aspect:state.aspect,edgeMode:['locked','mirror','raw'].indexOf(s.edge),plateDensity:s.plateDensity,plateSpin:s.plateSpin,frequencyMix:s.frequencyMix,frequencyDetail:s.frequencyDetail,...engineData};for(const [name,val] of Object.entries(vals))gl.uniform1f(uniforms[name],val);gl.drawArrays(gl.TRIANGLES,0,6)}
  else {fallback.globalAlpha=1;fallback.drawImage(currentPair.a,0,0,out.width,out.height);if(currentPair.b){fallback.globalAlpha=t;fallback.drawImage(currentPair.b,0,0,out.width,out.height);fallback.globalAlpha=1}}
 }
 function refreshTransport(){state.duration=total();state.time=clamp(state.time,0,state.duration);$('clock').textContent=state.time.toFixed(2)+' / '+state.duration.toFixed(2)+' s';$('scrub').value=state.duration?state.time/state.duration:0;$('play').disabled=state.frames.length<2||state.exporting;$('play').textContent=state.playing?'❚❚':'▶';$('empty').style.display=state.frames.length?'none':'grid';$('renderVideo').disabled=state.frames.length<2||state.exporting||!formats.length;$('still').disabled=!state.frames.length||state.exporting;refreshRecursion()}
 function stop(){state.playing=false;refreshTransport()}
-function invalidate(){cached.clear();flowCache.clear();currentPair=null;resetFeedback()}
+function invalidate(){cached.clear();flowCache.clear();rankCache.clear();spectrumCache.clear();currentPair=null;resetFeedback()}
 function jump(t){state.time=clamp(t,0,total());resetFeedback();render();refreshTransport()}
 function startOf(i){return state.frames.slice(0,i).reduce((s,f)=>s+f.duration,0)}
 function select(i){state.selected=clamp(i,0,Math.max(0,state.frames.length-1));renderTimeline();jump(startOf(state.selected))}
@@ -338,13 +463,15 @@ $('scrub').oninput=e=>{if(!state.exporting){stop();jump(Number(e.target.value)*t
 $('play').onclick=()=>{if(state.frames.length<2||state.exporting)return;if(state.playing)stop();else{if(state.time>=total())jump(0);state.playing=true;lastTime=performance.now();refreshTransport()}};
 function tick(now){if(state.playing&&!state.exporting){const dt=Math.min(.15,(now-lastTime)/1000);lastTime=now;let t=state.time+dt,d=total();if(t>=d){if(state.cycle==='once'){state.time=d;stop()}else state.time=t%d}else state.time=t;render();refreshTransport()}requestAnimationFrame(tick)}
 function makeSlider(key,host){const [name,min,max,step]=defs[key],div=document.createElement('div');div.className='field';const label=document.createElement('label');label.htmlFor=key;label.textContent=name;const o=document.createElement('output');o.id=key+'Val';label.append(o);const input=document.createElement('input');input.type='range';input.id=key;input.min=min;input.max=max;input.step=step;input.value=state.settings[key];input.oninput=()=>{if(state.exporting)return;state.settings[key]=Number(input.value);o.textContent=state.settings[key].toFixed(step===1?0:2);render()};div.append(label,input);host.append(div)}
-const morph=['strength','blend','curl'],abuse=['chaos','stretch','drift','blocks','chromatic','spectral','seed'];for(const k of morph)makeSlider(k,$('morphSliders'));for(const k of abuse)makeSlider(k,$('abuseSliders'));
-function syncSliders(){for(const k of [...morph,...abuse]){$(k).value=state.settings[k];$(k+'Val').textContent=state.settings[k].toFixed(k==='seed'?0:2)}$('engine').value=state.settings.engine;$('edge').value=state.settings.edge;render()}
-$('engine').onchange=e=>{if(!state.exporting){state.settings.engine=e.target.value;render()}};
+const basicMorph=['strength','blend','curl'],algorithmKeys={rankControls:['rankLocality'],plateControls:['plateDensity','plateSpin'],fourierControls:['frequencyMix','frequencyDetail']},morph=[...basicMorph,...Object.values(algorithmKeys).flat()],abuse=['chaos','stretch','drift','blocks','chromatic','spectral','seed'];for(const k of basicMorph)makeSlider(k,$('morphSliders'));for(const [host,keys] of Object.entries(algorithmKeys))for(const k of keys)makeSlider(k,$(host));for(const k of abuse)makeSlider(k,$('abuseSliders'));
+const engineHints={flow:'Local image correspondences warp incoming and outgoing texture.',mosaic:'Motion is quantized into rectangular blocks.',vortex:'Curl deforms the motion field around the center.',rank:'Brightness-ranked lattice points exchange material. Locality balances luminance similarity against Hilbert-order proximity.',voronoi:'Irregular cells follow the motion field and rotate independently, creating moving hard seams.',fourier:'Actual RGB Fourier amplitude and phase are interpolated in a low-resolution spectrum; high-frequency image detail can be recovered separately.',crossfade:'A pure reference dissolve, without warps.'};
+function syncEngineControls(){const e=state.settings.engine;$('rankControls').style.display=e==='rank'?'block':'none';$('plateControls').style.display=e==='voronoi'?'block':'none';$('fourierControls').style.display=e==='fourier'?'block':'none';$('engineHint').textContent=engineHints[e]||'';}
+function syncSliders(){for(const k of [...morph,...abuse]){$(k).value=state.settings[k];$(k+'Val').textContent=state.settings[k].toFixed(k==='seed'||k==='plateDensity'?0:2)}$('engine').value=state.settings.engine;$('edge').value=state.settings.edge;syncEngineControls();render()}
+$('engine').onchange=e=>{if(!state.exporting){state.settings.engine=e.target.value;syncEngineControls();render()}};
 $('edge').onchange=e=>{if(!state.exporting){state.settings.edge=e.target.value;render()}}
 $('resetMorph').onclick=()=>{if(state.exporting)return;for(const k of [...morph,'engine','edge'])state.settings[k]=DEFAULT[k];syncSliders()};
 $('resetAbuse').onclick=()=>{if(state.exporting)return;for(const k of abuse)state.settings[k]=DEFAULT[k];syncSliders()}
-const presets={clean:{},viscous:{engine:'vortex',strength:1.5,curl:1.2,stretch:.75,chaos:.25,chromatic:.15},blocks:{engine:'mosaic',strength:2.2,blocks:1,chaos:.75,drift:.45,spectral:.15},fissure:{strength:1.7,blocks:.8,drift:1.4,stretch:.5,chaos:.65,chromatic:.4}};
+const presets={clean:{},viscous:{engine:'vortex',strength:1.5,curl:1.2,stretch:.75,chaos:.25,chromatic:.15},blocks:{engine:'mosaic',strength:2.2,blocks:1,chaos:.75,drift:.45,spectral:.15},fissure:{strength:1.7,blocks:.8,drift:1.4,stretch:.5,chaos:.65,chromatic:.4},rankfall:{engine:'rank',strength:1.2,rankLocality:.12,blend:.7,chaos:.15},plates:{engine:'voronoi',strength:1.5,plateDensity:11,plateSpin:1.4,blocks:.25,drift:.35},fourier:{engine:'fourier',frequencyMix:1,frequencyDetail:.65,blend:.7}};
 for(const btn of document.querySelectorAll('[data-preset]'))btn.onclick=()=>{if(state.exporting)return;state.settings={...DEFAULT,...presets[btn.dataset.preset],edge:state.settings.edge};syncSliders();status(btn.textContent.trim().split(/\n/)[0]+' loaded.')}
 $('mutate').onclick=()=>{if(state.exporting)return;for(const k of abuse){const [,lo,hi,step]=defs[k];state.settings[k]=k==='seed'?1+Math.floor(Math.random()*999):Math.round((lo+Math.random()*(hi-lo)*.75)/step)*step}state.settings.curl=Math.random()*1.6;state.settings.strength=.65+Math.random()*1.8;syncSliders();status('Mutation '+state.settings.seed+' applied.')}
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{for(const t of document.querySelectorAll('[data-tab]'))t.classList.toggle('active',t===b);for(const p of document.querySelectorAll('.panel'))p.classList.toggle('active',p.id===b.dataset.tab)}
@@ -357,7 +484,7 @@ $('cancelExport').onclick=()=>{if(recording)recording.cancelled=true};
 $('renderVideo').onclick=async()=>{
  if(state.exporting||state.frames.length<2||!formats.length)return;stop();const old=state.time,d=total(),fps=Number($('fps').value),res=Number($('resolution').value),mime=$('format').value,bitrate=Number($('bitrate').value);setLocked(true);const job={cancelled:false};recording=job;let stream,rec;
  try{
- status('Preparing motion fields…');await new Promise(r=>setTimeout(r,35));for(const s of getSegments()){if(job.cancelled)throw Error('Cancelled');getFlows(state.frames[s.a],state.frames[s.b]);await new Promise(r=>setTimeout(r,0))}
+ status('Preparing motion fields…');await new Promise(r=>setTimeout(r,35));const segments=getSegments();for(const [i,s] of segments.entries()){if(job.cancelled)throw Error('Cancelled');status('Preparing '+state.settings.engine+' transition '+(i+1)+' / '+segments.length+'…');await new Promise(r=>setTimeout(r,0));const a=state.frames[s.a],b=state.frames[s.b];getFlows(a,b);if(gl&&state.settings.engine==='rank')getRankFlows(a,b,state.settings.rankLocality);if(gl&&state.settings.engine==='fourier')getFourierAtlas(a,b)}
  resize(res);currentPair=null;resetFeedback();render(0);stream=out.captureStream(fps);rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:bitrate});let chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};const done=new Promise((resolve,reject)=>{rec.onstop=()=>resolve();rec.onerror=e=>reject(e.error||Error('Recording failed'))});rec.start();let start=performance.now(),frame=-1;
  await new Promise(resolve=>{function step(now){if(job.cancelled){resolve();return}const seconds=(now-start)/1000;const n=Math.min(Math.ceil(d*fps),Math.floor(seconds*fps));if(n!==frame){frame=n;state.time=Math.min(d,n/fps);render();refreshTransport();status('Recording '+Math.floor(clamp(seconds/d)*100)+'% · '+res+' px / '+fps+' fps')}if(seconds>=d+1/fps){resolve();return}requestAnimationFrame(step)}requestAnimationFrame(step)});
  rec.stop();await done;if(!job.cancelled){const actual=rec.mimeType||mime,blob=new Blob(chunks,{type:actual}),ext=actual.includes('mp4')?'mp4':'webm';if(!blob.size)throw Error('The browser produced an empty recording');download(blob,'interpolatitate-'+Date.now()+'.'+ext);status('Video saved as '+ext.toUpperCase()+'.')}else status('Recording cancelled.');

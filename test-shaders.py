@@ -24,10 +24,12 @@ def shader(kind,s,label):
  return sh
 h=open('index.html').read();vertex=re.search(r"const vertex='([^']+)';",h).group(1)
 v=shader(0x8B31,vertex,'vertex')
+programs={}
 for name in ['frag','feedbackFrag']:
  s=re.search(r'const '+name+r'=`([\s\S]+?)`;',h).group(1);fs=shader(0x8B30,s,name);p=createProgram();attach(p,v);attach(p,fs);link(p);ok=I();getp(p,0x8B82,C.byref(ok))
  if not ok.value:
   info=C.create_string_buffer(4096);logp(p,4096,None,info);raise RuntimeError(name+' link: '+info.value.decode())
+ programs[name]=p
  print('PASS:',name,'GLES2 compile + link')
 use=bind(G,'glUseProgram',None,[U]);use(p)
 loc=bind(G,'glGetUniformLocation',I,[U,C.c_char_p]);u1i=bind(G,'glUniform1i',None,[I,I]);u1f=bind(G,'glUniform1f',None,[I,F])
@@ -54,3 +56,42 @@ upload(0,(0,255,0));second=sample(.5)
 assert all(abs(a-b)<=2 for a,b in zip(second,(64,128,64))),second
 assert sample(0.)==(0,255,0)
 print('PASS: actual GPU recursive history pass',first,'→',second,'; zero retention preserves source')
+
+# Exercise the new base shader branches, including atlas reverse sampling and exact endpoints.
+p=programs['frag'];use(p)
+a=al(p,b'p');ea(a);ap(a,2,0x1406,0,0,None)
+btids=(U*5)();gen(5,btids)
+def bind_base(i,unit,w,h,rgba):
+ active(0x84c0+unit);bt(0xde1,btids[i])
+ for k,v in [(0x2801,0x2601),(0x2800,0x2601),(0x2802,0x812f),(0x2803,0x812f)]:param(0xde1,k,v)
+ dat=(C.c_ubyte*len(rgba))(*rgba);teximg(0xde1,0,0x1908,w,h,0,0x1908,0x1401,dat)
+for n,i in [('a',0),('b',1),('fa',2),('fb',3),('spectrumAtlas',6)]:u1i(loc(p,n.encode()),i)
+for n,val in [('strength',1),('soft',.5),('curl',0),('chaos',0),('stretch',0),('drift',0),('blocks',0),('chroma',0),('spectral',0),('seed',13),('aspect',1),('edgeMode',0),('plateDensity',4),('plateSpin',2),('frequencyMix',1),('frequencyDetail',0),('spectrumSize',2),('spectrumReverse',0)]:
+ u1f(loc(p,n.encode()),val)
+bind_base(0,0,8,8,[255,0,0,255]*64);bind_base(1,1,8,8,[0,0,255,255]*64)
+bind_base(2,2,1,1,[128,128,0,255]);bind_base(3,3,1,1,[128,128,0,255])
+tiles=[]
+for y in range(8):
+ for x in range(8):
+  f=4*(y//2)+(x//2);tiles.extend([f*16,255-f*16,30,255])
+bind_base(4,6,8,8,tiles)
+def base_sample(mode,t,reverse=0):
+ u1f(loc(p,b'mode'),mode);u1f(loc(p,b't'),t);u1f(loc(p,b'spectrumReverse'),reverse);draw(4,0,6);pix=(C.c_ubyte*4)();read(4,4,1,1,0x1908,0x1401,pix);assert err()==0;return tuple(pix)[:3]
+assert all(abs(a-b)<=2 for a,b in zip(base_sample(6,.5),(120,135,30)))
+assert all(abs(a-b)<=2 for a,b in zip(base_sample(6,.25,1),(180,75,30)))
+for mode in [0,1,2,3,4,5,6]:
+ assert base_sample(mode,0)==(255,0,0) and base_sample(mode,1)==(0,0,255),mode
+print('PASS: Fourier GPU atlas sampling, reverse phase, and exact endpoints for all seven modes')
+pattern=[]
+for y in range(8):
+ for x in range(8):
+  pattern.extend([(x*91+y*37)%256,(x*27+y*121)%256,(x*111+y*17)%256,255])
+bind_base(0,0,8,8,pattern);bind_base(1,1,8,8,pattern)
+def base_pixels(mode,t):
+ u1f(loc(p,b'mode'),mode);u1f(loc(p,b't'),t);draw(4,0,6);pix=(C.c_ubyte*256)();read(0,0,8,8,0x1908,0x1401,pix);assert err()==0;return list(pix)
+raw=base_pixels(0,.37);plates=base_pixels(5,.37)
+assert sum(abs(x-y) for x,y in zip(raw,plates))>100
+bind_base(2,2,1,1,[200,128,0,255]);bind_base(3,3,1,1,[56,128,0,255])
+base=base_pixels(0,.37);rank=base_pixels(4,.37)
+assert sum(abs(x-y) for x,y in zip(base,rank))>100
+print('PASS: Voronoi plate rotation and rank transport actually alter rendered pixels')

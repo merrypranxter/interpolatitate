@@ -33,3 +33,24 @@ assert(Math.abs(f30.retention-.9)<1e-12);assert(Math.abs(f60.retention**2-f30.re
 for(const phase of [0,1])assert.equal(feedbackGain(.98,1/30,phase,true).retention,0);
 assert.equal(feedbackGain(.98,1/30,1,false).retention,.98);
 console.log('PASS: time-scaled feedback retention and exact keyframe protection.');
+
+const ranks=new Function('clamp',js.slice(js.indexOf('function hilbertOrder('),js.indexOf('function normalizedPixels('))+';return {hilbertOrder,rankPermutation,encodeRank}')(clamp);
+const lattice=16,nn=lattice*lattice,hilbert=new Set();
+for(let y=0;y<lattice;y++)for(let x=0;x<lattice;x++)hilbert.add(ranks.hilbertOrder(lattice,x,y));
+assert.equal(hilbert.size,nn);
+const ra=Float64Array.from({length:nn},(_,i)=>i/nn),rb=Float64Array.from({length:nn},(_,i)=>((i*37)%nn)/nn);
+const rank=ranks.rankPermutation(ra,rb,lattice,0);
+assert.equal(new Set(rank.map).size,nn);
+for(let i=0;i<nn;i++){assert.equal(ra[i],rb[rank.map[i]]);assert.equal(rank.reverse[rank.map[i]],i)}
+const same=ranks.rankPermutation(ra,ra,lattice,.4);for(let i=0;i<nn;i++)assert.equal(same.map[i],i);
+console.log('PASS: Hilbert lattice bijection and reversible luminance-rank transport.');
+const spec=new Function('clamp',js.slice(js.indexOf('function fft1D('),js.indexOf('function getFourierAtlas('))+';return {fft2D,preparePhase,interpolatePhase,buildSpectrumAtlas}')((v,a=0,b=1)=>Math.min(b,Math.max(a,v)));
+const N=16,len=N*N,aReal=new Float64Array(len),bReal=new Float64Array(len);
+for(let y=0;y<N;y++)for(let x=0;x<N;x++){aReal[y*N+x]=.5+.3*Math.cos(2*Math.PI*x/N);bReal[y*N+x]=.5+.3*Math.cos(2*Math.PI*(x-4)/N)}
+function spectrum(x){const re=x.slice(),im=new Float64Array(x.length);spec.fft2D(re,im,N,false);return {re,im}}
+const A2=spectrum(aReal),B2=spectrum(bReal),phase=spec.preparePhase(A2,B2,N);
+for(let time of [0,.5,1]){const mid=spec.interpolatePhase(phase,N,time);for(let y=0;y<N;y++)for(let x=0;x<N;x++){const expected=.5+.3*Math.cos(2*Math.PI*(x-4*time)/N),i=y*N+x;assert(Math.abs(mid.re[i]-expected)<1e-8);assert(Math.abs(mid.im[i])<1e-8)}}
+const toPixels=arr=>{const p=new Uint8Array(len*4);for(let i=0;i<len;i++){p[i*4]=p[i*4+1]=p[i*4+2]=Math.round(arr[i]*255);p[i*4+3]=255}return p};
+const apx=toPixels(aReal),bpx=toPixels(bReal),atlas=spec.buildSpectrumAtlas(apx,bpx,N);
+for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=(y*N+x)*4;assert.equal(atlas.data[(y*atlas.w+x)*4],apx[i]);assert.equal(atlas.data[((3*N+y)*atlas.w+3*N+x)*4],bpx[i])}
+console.log('PASS: Fourier phase translates a sinusoid continuously, preserves conjugate symmetry and reconstructs atlas endpoints.');
