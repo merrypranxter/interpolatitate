@@ -18,7 +18,7 @@
 <section class="viewer" aria-label="Morph preview"><div class="viewport" id="viewport"><canvas id="canvas" width="720" height="720"></canvas><canvas id="paintOverlay" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;display:none;z-index:2"></canvas><div class="empty" id="empty"><strong>Choose at least two images.</strong><p>Or load the demo to see the morph engine in action.</p></div></div>
 <div class="transport"><div class="transport-row"><div><button id="play" aria-label="Play">▶</button> <button id="rewind" aria-label="Return to beginning">↺</button></div><span class="time" id="clock">0.00 / 0.00 s</span><button id="still">PNG ↓</button></div><input id="scrub" type="range" min="0" max="1" value="0" step=".0001" aria-label="Timeline playhead"><div class="status" id="status" role="status">Ready.</div></div></section>
 <section class="control">
-<nav class="tabbar" aria-label="Editor sections"><button class="active" data-tab="sequence">Sequence</button><button data-tab="morph">Morph</button><button data-tab="abuse">Abuse</button><button data-tab="masks">Masks</button><button data-tab="temporal">Time Lab</button><button data-tab="feedback">Feedback</button><button data-tab="export">Export</button></nav>
+<nav class="tabbar" aria-label="Editor sections"><button class="active" data-tab="sequence">Sequence</button><button data-tab="neural">Neural</button><button data-tab="morph">Morph</button><button data-tab="abuse">Abuse</button><button data-tab="masks">Masks</button><button data-tab="temporal">Time Lab</button><button data-tab="feedback">Feedback</button><button data-tab="export">Export</button></nav>
 <div class="panel active" id="sequence">
 <h2>Keyframes <span class="pill" id="count">0</span></h2>
 <div id="drop" class="drop" role="button" tabindex="0">Drop pictures or tap to import</div>
@@ -28,6 +28,22 @@
 <div class="split"><button id="allDuration">Apply duration to all</button><button id="reverse">Reverse order</button></div>
 <div class="split"><div class="field"><label for="cycle">Playback</label><select id="cycle"><option value="loop">Seamless loop</option><option value="once">Once</option><option value="pingpong">Ping-pong</option></select></div><div class="field"><label for="curve">Timing curve</label><select id="curve"><option value="smooth">Smooth</option><option value="linear">Linear</option><option value="in">Accelerate</option><option value="out">Decelerate</option><option value="steps">Stepped</option></select></div></div>
 <div class="split"><div class="field"><label for="aspect">Aspect ratio</label><select id="aspect"><option value="1">Square 1:1</option><option value=".5625">Vertical 9:16</option><option value="1.7777778">Wide 16:9</option><option value=".75">Portrait 3:4</option><option value="1.3333333">Landscape 4:3</option></select></div><div class="field"><label for="fit">Image fit</label><select id="fit"><option value="cover">Fill / crop</option><option value="contain">Contain</option><option value="stretch">Stretch</option></select></div></div>
+</div>
+<div class="panel" id="neural">
+<h2>Neural morph · RIFE</h2>
+<p>Generate real learned intermediate frames between your pictures. RIFE v4.9 runs on this device in a background worker; your images are not uploaded.</p>
+<div class="split"><div class="field"><label for="neuralQuality">Neural long edge</label><select id="neuralQuality"><option value="192">192 px · quick test</option><option value="256" selected>256 px · phone</option><option value="384">384 px · sharper</option><option value="512">512 px · intensive</option><option value="768">768 px · desktop</option></select></div><div class="field"><label for="neuralSamples">In-betweens per pair</label><select id="neuralSamples"><option value="3">3 · quick test</option><option value="7" selected>7 · balanced</option><option value="15">15 · smoother</option><option value="31">31 · detailed motion</option></select></div></div>
+<div class="field"><label for="neuralProvider">Compute</label><select id="neuralProvider"><option value="auto">Automatic WebGPU / WASM</option><option value="wasm">CPU / WebAssembly</option></select></div>
+<p class="hint" id="neuralPlan">Import at least two images.</p>
+<button id="generateNeural" class="primary full">Generate neural transitions</button>
+<button id="cancelNeural" class="full" style="display:none;margin-top:8px">Cancel neural generation</button>
+<label class="check"><input id="useNeural" type="checkbox"> Use pure neural playback and export</label>
+<button id="clearNeural" class="full">Clear generated intermediates</button>
+<div class="group">
+<p class="hint">First run downloads the 21.5 MB model plus runtime files. A browser cache is used if available. If the model download fails you can <a href="https://huggingface.co/edgetools/rife/resolve/main/rife49.onnx" target="_blank" rel="noopener" style="color:var(--cyan)">download the verified model file</a> and select it below.</p>
+<div class="field"><label for="neuralFile">Optional local RIFE model (.onnx)</label><input type="file" id="neuralFile" accept=".onnx,application/octet-stream"></div>
+<p class="hint" id="neuralNote">Pure neural mode bypasses the mathematical abuse, masks and feedback. Your original keyframes and timing stay intact. Playback blends between the actual generated samples; HD export upscales these samples.</p>
+</div>
 </div>
 <div class="panel" id="morph">
 <h2>Morph engine</h2>
@@ -106,9 +122,10 @@ const defs={
  rankLocality:['Spatial locality',0,1,.01],plateDensity:['Plate density',4,32,1],plateSpin:['Plate rotation',-2,2,.01],frequencyMix:['Fourier influence',0,1,.01],frequencyDetail:['Fine-detail recovery',0,1.5,.01],
  chaos:['Correspondence chaos',0,2,.01],stretch:['Elastic stretch',0,2,.01],drift:['Regional drift',0,2,.01],blocks:['Hard seams',0,1,.01],chromatic:['RGB divergence',0,1,.01],spectral:['Contour interference',0,1,.01],seed:['Mutation seed',1,999,1]
 };
+const neuralState={active:false,quality:256,samples:7,preference:'auto',clips:new Map(),job:null,draw:null};
 const state={frames:[],selected:0,time:0,duration:0,playing:false,settings:{...DEFAULT},feedback:{...FDEFAULT},mask:{...MDEFAULT},cycle:'loop',curve:'smooth',aspect:1,fit:'cover',exporting:false,previewLong:720};
 let cached=new Map(), flowCache=new Map(), rankCache=new Map(), spectrumCache=new Map(), currentPair=null, busy=false, lastTime=0, recording=null, bakeJob=null, recursionUndo=null;
-const status=(s)=>$('status').textContent=s+(fallback?' · Crossfade fallback (WebGL unavailable)':'');
+const status=(s)=>$('status').textContent=s+(fallback?(neuralState.active?' · Neural Canvas2D':' · Mathematical WebGL fallback'):'');
 let gl=null;try{gl=canvas.getContext('webgl',{alpha:false,preserveDrawingBuffer:true,antialias:false})}catch{}
 let fallback=null,program,tex={},uniforms={},quadBuffer,paintCanvas=null,paintTint=null,paintDirty=true,paintVersion=0,paintUndoData=null,paintStroke=null,fbProgram=null,fbUniforms={},fbTextures=[],fbWidth=0,fbHeight=0,fbValid=false,fbLastTime=null,fbSignature='';
 const vertex='attribute vec2 p; varying vec2 v; void main(){v=.5*(p+1.);gl_Position=vec4(p,0.,1.);}';
@@ -485,18 +502,19 @@ function curve(t){switch(state.curve){case'smooth':return t*t*(3-2*t);case'in':r
 function render(time=state.time){
  if(!state.frames.length){resetFeedback();if(gl){gl.clearColor(.035,.03,.055,1);gl.clear(gl.COLOR_BUFFER_BIT)}else fallback.clearRect(0,0,out.width,out.height);return}
  const seg=locate(time),a=state.frames[seg.a],b=state.frames[seg.b];if(!a||!b)return;
+ if(neuralState.active){const clip=findNeuralClip(a,b);if(clip){drawNeural(a,b,curve(clamp(seg.t)),clip);return}neuralState.active=false;neuralState.draw=null;status('Neural sequence changed: generate missing transitions to re-enable pure neural playback.');refreshNeuralUI()}
  const active=!!fbProgram&&state.feedback.amount>0&&state.frames.length>1,signature=active?feedbackKey():'';
  if(active&&fbValid&&signature===fbSignature&&time===fbLastTime&&fbWidth===out.width&&fbHeight===out.height)return;
  renderPair(a,b,seg.t);if(active){try{applyFeedback(time,seg.t,signature)}catch(e){console.warn('Feedback stopped',e);fbProgram=null;resetFeedback();refreshFeedbackAvailability();renderPair(a,b,seg.t);status('Feedback unavailable on this device. Base morph preserved.')}}else resetFeedback();
 }
 function renderPair(a,b,phase,settings=state.settings){
- const key=pairKey(a,b);
+ neuralState.draw=null;const key=pairKey(a,b);
  if(currentPair?.key!==key){const p=makePair(a,b);currentPair={key,...p,family:'base',atlasKey:null};upload(p)}
  const t=curve(clamp(phase)),s=settings,engineData=prepareEngine(a,b,s,t);
  if(gl){if(state.mask.type==='painted')uploadPaintMask();gl.viewport(0,0,out.width,out.height);gl.useProgram(program);const vals={t,strength:s.strength,soft:s.blend,curl:s.curl,chaos:s.chaos,stretch:s.stretch,drift:s.drift,blocks:s.blocks,chroma:s.chromatic,spectral:s.spectral,seed:s.seed,mode:['flow','mosaic','vortex','crossfade','rank','voronoi','fourier'].indexOf(s.engine),aspect:state.aspect,edgeMode:['locked','mirror','raw'].indexOf(s.edge),plateDensity:s.plateDensity,plateSpin:s.plateSpin,frequencyMix:s.frequencyMix,frequencyDetail:s.frequencyDetail,...engineData,...maskUniforms()};for(const [name,val] of Object.entries(vals))gl.uniform1f(uniforms[name],val);gl.drawArrays(gl.TRIANGLES,0,6)}
  else {fallback.globalAlpha=1;fallback.drawImage(currentPair.a,0,0,out.width,out.height);if(currentPair.b){fallback.globalAlpha=t;fallback.drawImage(currentPair.b,0,0,out.width,out.height);fallback.globalAlpha=1}}
 }
-function refreshTransport(){state.duration=total();state.time=clamp(state.time,0,state.duration);$('clock').textContent=state.time.toFixed(2)+' / '+state.duration.toFixed(2)+' s';$('scrub').value=state.duration?state.time/state.duration:0;$('play').disabled=state.frames.length<2||state.exporting;$('play').textContent=state.playing?'❚❚':'▶';$('empty').style.display=state.frames.length?'none':'grid';$('renderVideo').disabled=state.frames.length<2||state.exporting||!formats.length;$('still').disabled=!state.frames.length||state.exporting;refreshRecursion();refreshPaintOverlay()}
+function refreshTransport(){state.duration=total();state.time=clamp(state.time,0,state.duration);$('clock').textContent=(neuralState.active?'RIFE · ':'')+state.time.toFixed(2)+' / '+state.duration.toFixed(2)+' s';$('scrub').value=state.duration?state.time/state.duration:0;$('play').disabled=state.frames.length<2||state.exporting;$('play').textContent=state.playing?'❚❚':'▶';$('empty').style.display=state.frames.length?'none':'grid';$('renderVideo').disabled=state.frames.length<2||state.exporting||!formats.length;$('still').disabled=!state.frames.length||state.exporting;refreshRecursion();refreshPaintOverlay();refreshNeuralUI()}
 function stop(){state.playing=false;refreshTransport()}
 function invalidate(){cached.clear();flowCache.clear();rankCache.clear();spectrumCache.clear();currentPair=null;resetFeedback()}
 function jump(t){state.time=clamp(t,0,total());resetFeedback();render();refreshTransport()}
@@ -512,7 +530,7 @@ let uid=0;
 function addImage(img,name){const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;const scale=Math.min(1,1600/Math.max(iw,ih));if(scale<1){const reduced=makeCanvas(Math.round(iw*scale),Math.round(ih*scale));reduced.getContext('2d').drawImage(img,0,0,reduced.width,reduced.height);img=reduced}const thumb=cover(img,128,96).toDataURL('image/jpeg',.75);state.frames.push({id:++uid,img,name,thumb,duration:2})}
 function decode(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};img.onerror=()=>{URL.revokeObjectURL(url);reject(Error(file.name+' could not be decoded'))};img.src=url})}
 async function addFiles(files){if(state.exporting||busy)return;stop();busy=true;let failed=0,old=state.frames.length;status('Importing images…');for(const f of files){if(!f.type.startsWith('image/'))continue;try{let img=await decode(f);addImage(img,f.name)}catch(e){failed++;console.warn(e)}}busy=false;invalidate();select(old);status('Imported '+(state.frames.length-old)+' image(s).'+(failed?' '+failed+' could not be decoded.':''));$('files').value=''}
-function resetProject(){stop();recursionUndo=null;clearPaint(false);state.frames=[];state.selected=0;state.time=0;invalidate();renderTimeline();render();status('New project.')}
+function resetProject(){stop();recursionUndo=null;clearPaint(false);clearNeuralCache();state.frames=[];state.selected=0;state.time=0;invalidate();renderTimeline();render();status('New project.')}
 function demoImage(i){const c=makeCanvas(820,820),ctx=c.getContext('2d');let grad=ctx.createRadialGradient(410,410,0,410,410,580);grad.addColorStop(0,['#893cba','#ef3f96','#006477'][i]);grad.addColorStop(1,'#061020');ctx.fillStyle=grad;ctx.fillRect(0,0,820,820);ctx.translate(410,410);ctx.rotate(i*.38);
  for(let q=0;q<12;q++){ctx.save();ctx.rotate(q*Math.PI/6+i*.6);ctx.beginPath();for(let j=0;j<=220;j++){let u=j/220,a=u*Math.PI*2;let x=(115+68*Math.sin(a*(i+2)+q*.7))*Math.cos(a)+180,y=(110+54*Math.cos(a*(i+3)))*Math.sin(a);if(j===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.closePath();const g=ctx.createLinearGradient(-90,-170,280,200);g.addColorStop(0,['#ff68e6','#daff37','#a3ffe1'][i]);g.addColorStop(.55,['#75fbff','#eb5fff','#ff9b4a'][i]);g.addColorStop(1,'#31145c');ctx.fillStyle=g;ctx.globalAlpha=.38;ctx.fill();ctx.globalAlpha=.95;ctx.strokeStyle=['#eabeff','#7dffed','#fbd3af'][i];ctx.lineWidth=2;ctx.stroke();ctx.restore()}
  ctx.globalCompositeOperation='screen';for(let j=0;j<24;j++){ctx.beginPath();ctx.ellipse(0,0,35+j*10,125+j*4,j*.36+i*.7,0,Math.PI*2);ctx.strokeStyle='hsla('+((j*21+i*110)%360)+',100%,64%,.37)';ctx.lineWidth=1.2;ctx.stroke()}return c}
@@ -543,12 +561,12 @@ const types=[['video/mp4;codecs=avc1.42E01E','MP4 (H.264)'],['video/mp4','MP4'],
 for(const [mime,label] of formats){const option=document.createElement('option');option.value=mime;option.textContent=label;$('format').append(option)}if(!formats.length){$('format').innerHTML='<option>Unavailable on this browser</option>';$('exportInfo').textContent='This browser cannot record canvas video. PNG export is still available.'}
 function download(blob,name){const link=document.createElement('a'),url=URL.createObjectURL(blob);link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 $('still').onclick=()=>{if(!state.frames.length||state.exporting)return;stop();render();out.toBlob(blob=>{if(blob)download(blob,'interpolatitate-'+Date.now()+'.png')},'image/png')}
-function setLocked(on,kind="export"){state.exporting=on;for(const el of document.querySelectorAll('.control input,.control select,.control button:not([data-tab]),header button,#scrub,#rewind')){if(el.id!=='cancelExport'&&el.id!=='cancelRecursion')el.disabled=on}if(!on)renderTimeline();$('cancelExport').style.display=on&&kind==='export'?'block':'none';$('cancelRecursion').style.display=on&&kind==='bake'?'block':'none';refreshTransport();refreshFeedbackAvailability();refreshMaskAvailability()}
+function setLocked(on,kind="export"){state.exporting=on;for(const el of document.querySelectorAll('.control input,.control select,.control button:not([data-tab]),header button,#scrub,#rewind')){if(el.id!=='cancelExport'&&el.id!=='cancelRecursion'&&el.id!=='cancelNeural')el.disabled=on}if(!on)renderTimeline();$('cancelExport').style.display=on&&kind==='export'?'block':'none';$('cancelRecursion').style.display=on&&kind==='bake'?'block':'none';$('cancelNeural').style.display=on&&kind==='neural'?'block':'none';refreshTransport();refreshFeedbackAvailability();refreshMaskAvailability()}
 $('cancelExport').onclick=()=>{if(recording)recording.cancelled=true};
 $('renderVideo').onclick=async()=>{
  if(state.exporting||state.frames.length<2||!formats.length)return;stop();const old=state.time,d=total(),fps=Number($('fps').value),res=Number($('resolution').value),mime=$('format').value,bitrate=Number($('bitrate').value);setLocked(true);const job={cancelled:false};recording=job;let stream,rec;
  try{
- status('Preparing motion fields…');await new Promise(r=>setTimeout(r,35));const segments=getSegments();for(const [i,s] of segments.entries()){if(job.cancelled)throw Error('Cancelled');status('Preparing '+state.settings.engine+' transition '+(i+1)+' / '+segments.length+'…');await new Promise(r=>setTimeout(r,0));const a=state.frames[s.a],b=state.frames[s.b];getFlows(a,b);if(gl&&state.settings.engine==='rank')getRankFlows(a,b,state.settings.rankLocality);if(gl&&state.settings.engine==='fourier')getFourierAtlas(a,b)}
+ status('Preparing motion fields…');await new Promise(r=>setTimeout(r,35));const segments=neuralState.active?[]:getSegments();for(const [i,s] of segments.entries()){if(job.cancelled)throw Error('Cancelled');status('Preparing '+state.settings.engine+' transition '+(i+1)+' / '+segments.length+'…');await new Promise(r=>setTimeout(r,0));const a=state.frames[s.a],b=state.frames[s.b];getFlows(a,b);if(gl&&state.settings.engine==='rank')getRankFlows(a,b,state.settings.rankLocality);if(gl&&state.settings.engine==='fourier')getFourierAtlas(a,b)}
  resize(res);currentPair=null;resetFeedback();render(0);stream=out.captureStream(fps);rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:bitrate});let chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};const done=new Promise((resolve,reject)=>{rec.onstop=()=>resolve();rec.onerror=e=>reject(e.error||Error('Recording failed'))});rec.start();let start=performance.now(),frame=-1;
  await new Promise(resolve=>{function step(now){if(job.cancelled){resolve();return}const seconds=(now-start)/1000;const n=Math.min(Math.ceil(d*fps),Math.floor(seconds*fps));if(n!==frame){frame=n;state.time=Math.min(d,n/fps);render();refreshTransport();status('Recording '+Math.floor(clamp(seconds/d)*100)+'% · '+res+' px / '+fps+' fps')}if(seconds>=d+1/fps){resolve();return}requestAnimationFrame(step)}requestAnimationFrame(step)});
  rec.stop();await done;if(!job.cancelled){const actual=rec.mimeType||mime,blob=new Blob(chunks,{type:actual}),ext=actual.includes('mp4')?'mp4':'webm';if(!blob.size)throw Error('The browser produced an empty recording');download(blob,'interpolatitate-'+Date.now()+'.'+ext);status('Video saved as '+ext.toUpperCase()+'.')}else status('Recording cancelled.');
@@ -683,7 +701,7 @@ function updatePaintTint(){
  ctx.putImageData(tint,0,0);
 }
 function colorPixel(data,i,high,alpha){data[i]=high?66:255;data[i+1]=high?245:93;data[i+2]=high?245:167;data[i+3]=alpha}
-function canPaint(){return !!gl&&!!paintCanvas&&state.mask.type==='painted'&&$('paintEdit').checked&&$('masks').classList.contains('active')&&!state.exporting&&state.frames.length>0}
+function canPaint(){return !neuralState.active&&!!gl&&!!paintCanvas&&state.mask.type==='painted'&&$('paintEdit').checked&&$('masks').classList.contains('active')&&!state.exporting&&state.frames.length>0}
 function refreshPaintOverlay(force=false){
  if(!paintCanvas)return;
  const editing=canPaint(),overlay=$('paintOverlay'),visible=editing&&!state.playing;
@@ -743,6 +761,113 @@ out.addEventListener('pointerdown',e=>{
 out.addEventListener('pointermove',e=>{if(!paintStroke||paintStroke.id!==e.pointerId||!canPaint())return;e.preventDefault();const p=pointerUV(e.clientX,e.clientY,out.getBoundingClientRect(),out.width,out.height);if(!p){paintStroke.last=null;return}paintAt(p,paintStroke.last);paintStroke.last=p});
 function finishPaint(e){if(paintStroke?.id===e.pointerId){paintStroke=null;try{if(out.hasPointerCapture(e.pointerId))out.releasePointerCapture(e.pointerId)}catch{}}}
 for(const type of ['pointerup','pointercancel','lostpointercapture'])out.addEventListener(type,finishPaint);
+// Neural samples are cached separately from editable keyframes. No source images are replaced.
+function neuralPairPlan(segments,frames,w,h,count){
+ const pairs=[],seen=new Set();
+ for(const s of segments){const a=frames[s.a],b=frames[s.b];if(!a||!b||a===b)continue;const k=String(Math.min(a.id,b.id))+'|'+Math.max(a.id,b.id);if(seen.has(k))continue;seen.add(k);pairs.push({a,b})}
+ const generated=pairs.length*count,pixels=generated*w*h;
+ let error=null;if(!pairs.length)error='Import at least two images.';else if(generated>144||pixels>16000000)error='Reduce neural resolution or samples. This pass exceeds the mobile memory limit (144 frames or 16 million pixels).';
+ return {pairs,generated,pixels,w,h,error};
+}
+function neuralPlan(){
+ const [w,h]=sizeFor(neuralState.quality);
+ return neuralPairPlan(getSegments(),state.frames,w,h,neuralState.samples);
+}
+function neuralKey(a,b){return pairKey(a,b)+'|RIFE49|'+neuralState.quality+'|'+neuralState.samples}
+function findNeuralClip(a,b){
+ if(a===b)return null;const k=neuralKey(a,b),reverse=neuralKey(b,a);
+ if(neuralState.clips.has(k))return {clip:neuralState.clips.get(k),reverse:false,key:k};
+ if(neuralState.clips.has(reverse))return {clip:neuralState.clips.get(reverse),reverse:true,key:reverse};return null;
+}
+function clearNeuralCache(){neuralState.active=false;neuralState.clips.clear();neuralState.draw=null;currentPair=null;resetFeedback()}
+function refreshNeuralUI(){
+ const plan=neuralPlan(),ready=plan.pairs.filter(p=>findNeuralClip(p.a,p.b)).length,all=plan.pairs.length>0&&ready===plan.pairs.length&&!plan.error;
+ if(!all&&neuralState.active){neuralState.active=false;neuralState.draw=null;currentPair=null;resetFeedback()}
+ const info=$('neuralPlan'),text=plan.error||ready+' / '+plan.pairs.length+' unique image pairs prepared · '+plan.generated+' neural samples · about '+Math.ceil(plan.pixels*4/1048576)+' MB decoded frame memory.';
+ if(info.textContent!==text)info.textContent=text;
+ $('useNeural').checked=neuralState.active;$('useNeural').disabled=!all||state.exporting;
+ $('generateNeural').disabled=state.exporting||busy||!!plan.error||!window.Worker;
+ $('clearNeural').disabled=state.exporting||!neuralState.clips.size;
+ if(!window.Worker)$('neuralNote').textContent='Your browser does not support background workers. Mathematical morphs remain available.';
+ return {plan,ready,all};
+}
+function neuralBracket(count,t){
+ const pos=clamp(t)*(count+1),lo=Math.min(count,Math.floor(pos));
+ return {lo,hi:lo+1,blend:pos-lo};
+}
+function drawNeural(a,b,t,found){
+ const clip=found.clip,count=clip.frames.length,{lo,hi,blend}=neuralBracket(count,t);
+ const key=found.key+'|'+found.reverse+'|'+lo;
+ if(neuralState.draw?.key!==key){
+  function image(i){if(i===0)return cover(a.img,...sizeFor(1440));if(i===count+1)return cover(b.img,...sizeFor(1440));return clip.frames[found.reverse?count-i:i-1]}
+  const first=image(lo),second=image(hi);neuralState.draw={key,first,second};
+  if(gl){for(const [i,name,img] of [[0,'a',first],[1,'b',second]]){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex[name]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img)}}
+ }
+ currentPair=null;resetFeedback();
+ if(gl){gl.viewport(0,0,out.width,out.height);gl.useProgram(program);gl.uniform1f(uniforms.t,blend);gl.uniform1f(uniforms.mode,3);gl.uniform1f(uniforms.maskMode,0);gl.uniform1f(uniforms.maskAmount,0);gl.drawArrays(gl.TRIANGLES,0,6)}
+ else{fallback.globalAlpha=1;fallback.drawImage(neuralState.draw.first,0,0,out.width,out.height);fallback.globalAlpha=blend;fallback.drawImage(neuralState.draw.second,0,0,out.width,out.height);fallback.globalAlpha=1}
+}
+function neuralRequest(job,type,payload={},transfer=[],onFrame=null){
+ if(job.cancelled)return Promise.reject(Error('Cancelled'));
+ return new Promise((resolve,reject)=>{
+  const id=++job.serial;job.pending={id,resolve,reject,onFrame};
+  try{job.worker.postMessage({id,type,...payload},transfer)}catch(e){job.pending=null;reject(e)}
+ });
+}
+function stopNeuralWorker(job,reason='Cancelled'){
+ if(!job)return;job.worker?.terminate();const p=job.pending;job.pending=null;if(p)p.reject(Error(reason));
+}
+function startNeuralWorker(job){
+ const worker=new Worker(new URL('neural-worker.js',document.baseURI));job.worker=worker;
+ worker.onmessage=e=>{
+  const d=e.data,p=job.pending;if(!p||p.id!==d.id)return;
+  if(d.type==='progress'){status(d.message);return}
+  if(d.type==='frame'){try{p.onFrame?.(d)}catch(err){job.pending=null;p.reject(err)}return}
+  job.pending=null;if(d.type==='error')p.reject(Error(d.message));else if(d.type==='done'||d.type==='ready')p.resolve(d);else p.reject(Error('Unexpected neural worker response'));
+ };
+ worker.onerror=e=>{const p=job.pending;job.pending=null;if(p)p.reject(Error(e.message||'Neural worker crashed. Try CPU or smaller frames.'))};
+ worker.onmessageerror=()=>{const p=job.pending;job.pending=null;if(p)p.reject(Error('Neural worker message could not be decoded.'))};
+}
+$('neuralQuality').onchange=e=>{if(state.exporting)return;neuralState.quality=Number(e.target.value);neuralState.active=false;neuralState.draw=null;refreshNeuralUI();render()};
+$('neuralSamples').onchange=e=>{if(state.exporting)return;neuralState.samples=Number(e.target.value);neuralState.active=false;neuralState.draw=null;refreshNeuralUI();render()};
+$('neuralProvider').onchange=e=>{if(!state.exporting)neuralState.preference=e.target.value};
+$('useNeural').onchange=e=>{
+ if(state.exporting)return;neuralState.active=e.target.checked&&refreshNeuralUI().all;neuralState.draw=null;currentPair=null;resetFeedback();refreshNeuralUI();render();status(neuralState.active?'Pure RIFE playback enabled.':'Mathematical morph playback enabled.');
+};
+$('clearNeural').onclick=()=>{if(state.exporting)return;clearNeuralCache();refreshNeuralUI();render();status('Generated neural intermediates cleared; downloaded model cache retained.')};
+$('cancelNeural').onclick=()=>{const job=neuralState.job;if(job){job.cancelled=true;stopNeuralWorker(job)}};
+$('generateNeural').onclick=async()=>{
+ const {plan,all}=refreshNeuralUI();if(plan.error||state.exporting||busy)return;
+ if(all){neuralState.active=true;neuralState.draw=null;refreshNeuralUI();render();status('Neural transitions already prepared. Pure RIFE playback enabled.');return}
+ if(!window.isSecureContext){status('Neural generation requires HTTPS or localhost. Open the deployed app.');return}
+ stop();setLocked(true,'neural');const job={cancelled:false,serial:0,pending:null,worker:null};neuralState.job=job;
+ // Keep current valid pairs, release unrelated decoded clips and large math caches before inference.
+ const allowed=new Set();for(const {a,b} of plan.pairs){allowed.add(neuralKey(a,b));allowed.add(neuralKey(b,a))}
+ for(const k of neuralState.clips.keys())if(!allowed.has(k))neuralState.clips.delete(k);
+ cached.clear();flowCache.clear();rankCache.clear();spectrumCache.clear();currentPair=null;neuralState.draw=null;resetFeedback();
+ let provider='';try{
+  status('Starting local neural worker…');startNeuralWorker(job);
+  const file=$('neuralFile').files?.[0];if(file&&file.size>25000000)throw Error('Select the supported 21.5 MB RIFE model file.');
+  const model=file?await file.arrayBuffer():null;
+  const init=await neuralRequest(job,'init',{model,preference:neuralState.preference},model?[model]:[]);provider=init.provider;
+  let completed=plan.pairs.filter(p=>findNeuralClip(p.a,p.b)).length*neuralState.samples;
+  for(const {a,b} of plan.pairs){
+   if(job.cancelled)throw Error('Cancelled');if(findNeuralClip(a,b))continue;
+   const first=cover(a.img,plan.w,plan.h).getContext('2d').getImageData(0,0,plan.w,plan.h).data,second=cover(b.img,plan.w,plan.h).getContext('2d').getImageData(0,0,plan.w,plan.h).data,frames=[];
+   status('Generating neural sample '+(completed+1)+' / '+plan.generated+'…');
+   const done=await neuralRequest(job,'interpolate',{first:first.buffer,second:second.buffer,width:plan.w,height:plan.h,count:neuralState.samples},[first.buffer,second.buffer],d=>{
+    if(d.width!==plan.w||d.height!==plan.h||d.i!==frames.length+1||d.pixels.byteLength!==plan.w*plan.h*4)throw Error('Invalid neural frame received.');
+    const c=makeCanvas(plan.w,plan.h);c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(d.pixels),plan.w,plan.h),0,0);frames.push(c);
+    completed++;provider=d.provider;status('Generated '+completed+' / '+plan.generated+' neural samples · '+provider);
+   });
+   if(frames.length!==neuralState.samples)throw Error('Neural generation returned an incomplete pair.');
+   neuralState.clips.set(neuralKey(a,b),{frames,w:plan.w,h:plan.h});provider=done.provider;refreshNeuralUI();
+  }
+  if(job.cancelled)throw Error('Cancelled');
+  neuralState.active=true;neuralState.draw=null;status('RIFE sequence prepared · '+provider+'. Pure neural playback ready.');
+ }catch(e){neuralState.active=false;status(e.message==='Cancelled'?'Neural generation cancelled. Completed pairs kept.':'Neural generation failed: '+e.message)}
+ finally{stopNeuralWorker(job,'Neural job ended');neuralState.job=null;resetFeedback();currentPair=null;setLocked(false);refreshNeuralUI();render()}
+};
 initPaint();resize();syncSliders();syncFeedback();syncMaskControls();renderTimeline();render();requestAnimationFrame(tick);
 </script>
 </body>
