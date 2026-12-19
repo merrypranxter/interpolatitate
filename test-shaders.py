@@ -25,13 +25,15 @@ def shader(kind,s,label):
 h=open('index.html').read();vertex=re.search(r"const vertex='([^']+)';",h).group(1)
 v=shader(0x8B31,vertex,'vertex')
 programs={}
-for name in ['frag','feedbackFrag']:
- s=re.search(r'const '+name+r'=`([\s\S]+?)`;',h).group(1);fs=shader(0x8B30,s,name);p=createProgram();attach(p,v);attach(p,fs);link(p);ok=I();getp(p,0x8B82,C.byref(ok))
+for name in ['frag','feedbackFrag','neuralAtlasBody']:
+ s=re.search(r'const '+name+r'=`([\s\S]+?)`;',h).group(1)
+ if name=='neuralAtlasBody':s=re.search(r'const frag=`([\s\S]+?)`;',h).group(1).split('void main(){')[0]+s
+ fs=shader(0x8B30,s,name);p=createProgram();attach(p,v);attach(p,fs);link(p);ok=I();getp(p,0x8B82,C.byref(ok))
  if not ok.value:
   info=C.create_string_buffer(4096);logp(p,4096,None,info);raise RuntimeError(name+' link: '+info.value.decode())
  programs[name]=p
  print('PASS:',name,'GLES2 compile + link')
-use=bind(G,'glUseProgram',None,[U]);use(p)
+p=programs['feedbackFrag'];use=bind(G,'glUseProgram',None,[U]);use(p)
 loc=bind(G,'glGetUniformLocation',I,[U,C.c_char_p]);u1i=bind(G,'glUniform1i',None,[I,I]);u1f=bind(G,'glUniform1f',None,[I,F])
 gen=bind(G,'glGenTextures',None,[I,C.POINTER(U)]);active=bind(G,'glActiveTexture',None,[U]);bt=bind(G,'glBindTexture',None,[U,U]);param=bind(G,'glTexParameteri',None,[U,U,I]);teximg=bind(G,'glTexImage2D',None,[U,I,I,I,I,I,U,U,P])
 copy=bind(G,'glCopyTexSubImage2D',None,[U,I,I,I,I,I,I,I]);viewport=bind(G,'glViewport',None,[I,I,I,I]);draw=bind(G,'glDrawArrays',None,[U,I,I]);read=bind(G,'glReadPixels',None,[I,I,I,I,U,U,P])
@@ -162,3 +164,42 @@ luma_pix=base_pixels(3,.5)
 assert tuple(luma_pix[0:3])==(0,0,255)
 assert tuple(luma_pix[7*4:7*4+3])==(255,255,255)
 print('PASS: source luminance gates dark and bright areas independently')
+
+
+# The optional neural lab shader shares the true clock functions but samples all RIFE slices spatially.
+p=programs['neuralAtlasBody'];use(p)
+a=al(p,b'p');ea(a);ap(a,2,0x1406,0,0,None)
+for n,i in [('a',0),('b',1),('spectrumAtlas',6),('paintMask',7)]:u1i(loc(p,n.encode()),i)
+for n,val in [('mode',7),('curl',0),('chaos',0),('stretch',0),('drift',0),('blocks',0),('chroma',0),('spectral',0),('seed',13),('aspect',1),('edgeMode',0),('maskMode',0),('maskAmount',1),('maskClockMode',0),('maskDensity',10),('maskDepth',3),('maskAngle',0),('maskOffset',0),('maskFeather',0),('maskInvert',0),('nCount',3),('nCols',2),('nRows',2),('nTileW',8),('nTileH',8),('nGutter',2),('nReverse',0),('nTemporal',0)]:
+ u1f(loc(p,n.encode()),val)
+# 8x8 interiors plus two-pixel gutters, fourth slot intentionally hostile.
+labcolors=[(0,0,255),(0,255,0),(255,0,0),(255,255,0)]
+labatlas=[]
+for y in range(24):
+ for x in range(24):labatlas.extend([*labcolors[(y//12)*2+x//12],255])
+bind_base(0,0,8,8,[40,20,10,255]*64);bind_base(1,1,8,8,[120,100,80,255]*64)
+bind_base(4,6,24,24,labatlas)
+def lab_pixels(t):
+ u1f(loc(p,b't'),t);draw(4,0,6);pix=(C.c_ubyte*256)();read(0,0,8,8,0x1908,0x1401,pix);assert err()==0;return list(pix)
+def lab_uniform(t,rgb):
+ pixels=lab_pixels(t);assert all(tuple(pixels[i:i+3])==rgb for i in range(0,256,4)),(t,pixels[:24],rgb)
+for t,rgb in [(.25,labcolors[0]),(.5,labcolors[1]),(.75,labcolors[2])]:lab_uniform(t,rgb)
+set_mask('nReverse',1);lab_uniform(.25,labcolors[2]);lab_uniform(.75,labcolors[0]);set_mask('nReverse',0)
+print('PASS: Neural Lab exact samples, reverse reuse, and zero color bleed across all 64 output pixels')
+# Red leads toward the later red tile; blue trails toward the earlier blue tile.
+set_mask('nTemporal',.25);lab_uniform(.5,(255,255,255));set_mask('nTemporal',0)
+# Halfway between green and red is a linear-light blend, not a muddy 128.
+labpix=lab_pixels(.625);assert all(abs(labpix[i]-188)<=1 for i in [0,1])
+print('PASS: true channel-specific neural time dispersion and linear-light in-between blending')
+# Local clock samples exact full-resolution endpoints, even with spatial abuse and temporal dispersion.
+set_mask('maskMode',5);set_mask('nTemporal',.22);set_mask('curl',.8);set_mask('chroma',.6);set_mask('spectral',.5)
+lab_uniform(0,(40,20,10));lab_uniform(1,(120,100,80))
+masked=lab_pixels(.5);colors={tuple(masked[i:i+3]) for i in range(0,256,4)}
+assert (40,20,10) in colors and (120,100,80) in colors,colors
+# Painted low/high/neutral regions use the real atlas, not ordinary endpoint crossfade.
+set_mask('maskMode',9);set_mask('nTemporal',0);set_mask('curl',0);set_mask('chroma',0);set_mask('spectral',0)
+bind_base(5,7,8,8,paint)
+painted=lab_pixels(.5)
+assert tuple(painted[:3])==(120,100,80) and tuple(painted[7*4:7*4+3])==(40,20,10)
+assert tuple(painted[3*4:3*4+3])==(0,255,0)
+print('PASS: Hilbert and painted clocks route real RIFE slice times and preserve exact local/global endpoints')

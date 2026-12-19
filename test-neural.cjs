@@ -17,19 +17,34 @@ const rgba=Uint8ClampedArray.from([13,27,88,255,230,2,45,255]);assert.equal(pack
 // Exercise the actual selection handler and generation gate with a stubbed DOM.
 const buttons=[3,7,15,31].map(n=>({dataset:{neuralSamples:String(n)},setAttribute(k,v){this[k]=v}}));
 const qualityButtons=[192,256,384,512,768].map(n=>({dataset:{neuralQuality:String(n)},setAttribute(k,v){this[k]=v}}));
-const elements=Object.fromEntries(['neuralPlan','useNeural','generateNeural','clearNeural','neuralNote'].map(id=>[id,{}]));
+const elements=Object.fromEntries(['neuralPlan','useNeural','generateNeural','clearNeural','neuralNote','neuralLab','neuralTemporal','neuralLabStatus'].map(id=>[id,{}]));
 const uiState={exporting:false},ns={active:false,quality:256,samples:7,clips:new Map(),draw:null};
-const choose=new Function('state','neuralState','document','$','window','neuralPlan','findNeuralClip','stop','render','status','resetFeedback','busy',
+const choose=new Function('state','neuralState','document','$','window','neuralPlan','findNeuralClip','stop','render','status','resetFeedback','busy','neuralLabProgram',
  js.slice(js.indexOf('function refreshNeuralUI('),js.indexOf('function neuralBracket('))+
  js.slice(js.indexOf('function chooseNeural('),js.indexOf("for(const button of document.querySelectorAll('[data-neural-quality]'))"))+';return {chooseNeural,refreshNeuralUI}')(
  uiState,ns,{querySelectorAll:s=>s.includes('quality')?qualityButtons:buttons},id=>elements[id],{Worker:true},
- ()=>plan(links,many,ns.quality,ns.quality,ns.samples),()=>null,()=>{},()=>{},()=>{},()=>{},false);
+ ()=>plan(links,many,ns.quality,ns.quality,ns.samples),()=>null,()=>{},()=>{},()=>{},()=>{},false,true);
 for(const n of [15,31]){
  choose.chooseNeural('samples',n);assert.equal(ns.samples,n);assert.equal(elements.generateNeural.disabled,false);
  assert.equal(buttons.find(b=>Number(b.dataset.neuralSamples)===n)['aria-pressed'],'true');
 }
 choose.chooseNeural('quality',384);assert.equal(ns.quality,384);assert.equal(elements.generateNeural.disabled,false);
 uiState.exporting=true;choose.chooseNeural('samples',3);assert.equal(ns.samples,31);choose.refreshNeuralUI();assert.equal(elements.generateNeural.disabled,true);
+const atlasFns=new Function(js.slice(js.indexOf('function neuralAtlasLayout('),js.indexOf('function drawNeuralLab('))+';return {neuralAtlasLayout,resizePackedRGB,buildNeuralAtlas}')();
+for(const [w,h,count,max] of [[256,256,7,4096],[768,768,31,4096],[432,768,31,2048],[768,432,15,1024]]){
+ const l=atlasFns.neuralAtlasLayout(w,h,count,max);assert(l.aw<=max&&l.ah<=max&&l.bytes<=24*1024*1024);
+ assert(l.tw<=w&&l.th<=h&&l.cols*l.rows>=count);
+}
+const small=atlasFns.neuralAtlasLayout(32,32,3,4096);
+assert.equal(small.tw,32);assert.equal(small.th,32);
+const colors=[[0,0,255],[0,255,0],[255,0,0]],clip={w:32,h:32,frames:colors.map(c=>Uint8Array.from(Array.from({length:32*32},()=>c).flat()))};
+const atlas=atlasFns.buildNeuralAtlas(clip,small),cw=small.tw+4,ch=small.th+4;
+for(let i=0;i<3;i++)for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){
+ const j=((Math.floor(i/small.cols)*ch+y)*small.aw+(i%small.cols)*cw+x)*4;
+ assert.deepEqual(Array.from(atlas.slice(j,j+4)),[...colors[i],255]);
+}
+assert.deepEqual(atlasFns.resizePackedRGB(Uint8Array.from([0,10,20,200,210,220]),2,1,1,1),Uint8Array.from([100,110,120]));
+console.log('PASS: neural atlas layouts respect texture/byte caps, RGB resize is bilinear, and each tile gutter replicates its own edges.');
 const bracket=new Function('clamp',js.slice(js.indexOf('function neuralBracket('),js.indexOf('function drawNeural('))+';return neuralBracket')((x)=>Math.min(1,Math.max(0,x)));
 assert.deepEqual(bracket(7,0),{lo:0,hi:1,blend:0});assert.deepEqual(bracket(7,1),{lo:7,hi:8,blend:1});assert.deepEqual(bracket(7,.5),{lo:4,hi:5,blend:0});
 const workerSource=fs.readFileSync(path.join(__dirname,'neural-worker.js'),'utf8');

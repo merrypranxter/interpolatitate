@@ -40,12 +40,17 @@
 <p class="hint" id="neuralPlan">Import at least two images.</p>
 <button id="generateNeural" class="primary full">Generate neural transitions</button>
 <button id="cancelNeural" class="full" style="display:none;margin-top:8px">Cancel neural generation</button>
-<label class="check"><input id="useNeural" type="checkbox"> Use pure neural playback and export</label>
+<label class="check"><input id="useNeural" type="checkbox"> Use generated neural playback and export</label>
 <button id="clearNeural" class="full">Clear generated intermediates</button>
+<div class="group">
+<label class="check"><input id="neuralLab" type="checkbox"> Neural Lab · use masks, abuse &amp; feedback</label>
+<div class="field"><label for="neuralTemporal">RGB time dispersion <output id="neuralTemporalValue">0.00</output></label><input id="neuralTemporal" type="range" min="0" max=".35" step=".01" value="0"></div>
+<p class="hint" id="neuralLabStatus">Neural Lab lets different parts of a picture travel through real RIFE frames at different times. Use Masks for Hilbert, rings, painted clocks and other regions; Abuse for spatial distortion; Feedback for trails. Switching does not re-run inference.</p>
+</div>
 <div class="group">
 <p class="hint">First run downloads the 21.5 MB model plus runtime files. A browser cache is used if available. If the model download fails you can <a href="https://huggingface.co/edgetools/rife/resolve/main/rife49.onnx" target="_blank" rel="noopener" style="color:var(--cyan)">download the verified model file</a> and select it below.</p>
 <div class="field"><label for="neuralFile">Optional local RIFE model (.onnx)</label><input type="file" id="neuralFile" accept=".onnx,application/octet-stream"></div>
-<p class="hint" id="neuralNote">Pure neural mode bypasses mathematical abuse, masks and feedback. Dense sample counts are real AI predictions, with smooth blends between them. Large batches may resize cached samples to stay within 48 MB; your original keyframes remain intact. Higher model resolutions are more demanding.</p>
+<p class="hint" id="neuralNote">With Neural Lab off, RIFE plays without spatial effects. Dense sample counts are real AI predictions, with smooth blends between them. Large batches may resize cached samples to stay within 48 MB; your original keyframes remain intact. Higher model resolutions are more demanding.</p>
 </div>
 </div>
 <div class="panel" id="morph">
@@ -77,7 +82,7 @@
 <div class="split"><button id="paintUndo">Undo stroke</button><button id="paintClear">Clear painting</button></div>
 <p class="hint">Neutral areas keep normal timing. Pink and cyan map to opposite clock values; their meaning changes with your clock behavior. The editing overlay never enters the export.</p></div>
 </div><button id="resetMask" class="full">Reset masks</button>
-<p id="maskNotice" class="hint">Scrub between keyframes or play to see the local clocks. Works with all seven morph engines.</p>
+<p id="maskNotice" class="hint">Scrub between keyframes or play to see the local clocks. Works with all seven morph engines and Neural Lab.</p>
 </div>
 <div class="panel" id="temporal">
 <h2>Recursive interpolation</h2>
@@ -125,12 +130,12 @@ const defs={
  rankLocality:['Spatial locality',0,1,.01],plateDensity:['Plate density',4,32,1],plateSpin:['Plate rotation',-2,2,.01],frequencyMix:['Fourier influence',0,1,.01],frequencyDetail:['Fine-detail recovery',0,1.5,.01],
  chaos:['Correspondence chaos',0,2,.01],stretch:['Elastic stretch',0,2,.01],drift:['Regional drift',0,2,.01],blocks:['Hard seams',0,1,.01],chromatic:['RGB divergence',0,1,.01],spectral:['Contour interference',0,1,.01],seed:['Mutation seed',1,999,1]
 };
-const neuralState={active:false,quality:256,samples:7,preference:'auto',clips:new Map(),job:null,draw:null};
+const neuralState={active:false,lab:false,temporal:0,quality:256,samples:7,preference:'auto',clips:new Map(),job:null,draw:null};
 const state={frames:[],selected:0,time:0,duration:0,playing:false,settings:{...DEFAULT},feedback:{...FDEFAULT},mask:{...MDEFAULT},cycle:'loop',curve:'smooth',aspect:1,fit:'cover',exporting:false,previewLong:720};
 let cached=new Map(), flowCache=new Map(), rankCache=new Map(), spectrumCache=new Map(), currentPair=null, busy=false, lastTime=0, recording=null, bakeJob=null, recursionUndo=null;
 const status=(s)=>$('status').textContent=s+(fallback?(neuralState.active?' · Neural Canvas2D':' · Mathematical WebGL fallback'):'');
 let gl=null;try{gl=canvas.getContext('webgl',{alpha:false,preserveDrawingBuffer:true,antialias:false})}catch{}
-let fallback=null,program,tex={},uniforms={},quadBuffer,paintCanvas=null,paintTint=null,paintDirty=true,paintVersion=0,paintUndoData=null,paintStroke=null,fbProgram=null,fbUniforms={},fbTextures=[],fbWidth=0,fbHeight=0,fbValid=false,fbLastTime=null,fbSignature='';
+let fallback=null,program,neuralLabProgram=null,neuralLabUniforms={},tex={},uniforms={},quadBuffer,paintCanvas=null,paintTint=null,paintDirty=true,paintVersion=0,paintUndoData=null,paintStroke=null,fbProgram=null,fbUniforms={},fbTextures=[],fbWidth=0,fbHeight=0,fbValid=false,fbLastTime=null,fbSignature='';
 const vertex='attribute vec2 p; varying vec2 v; void main(){v=.5*(p+1.);gl_Position=vec4(p,0.,1.);}';
 const frag=`#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -254,6 +259,69 @@ void main(){
  c+=spectral*mid*.14*cos(32.*vec3(c.r,c.g,c.b)+vec3(0.,2.1,4.2)+seed*.01);
  gl_FragColor=vec4(clamp(c,0.,1.),1.);
 }`;
+// Separate opt-in GLES2 program: a failed experimental shader cannot disable pure RIFE or the core engine.
+const neuralAtlasBody=`
+uniform float nCount,nCols,nRows,nTileW,nTileH,nGutter,nReverse,nTemporal;
+vec3 neuralSlice(vec2 q,float index){
+ if(index<.5)return texture2D(a,q).rgb;
+ if(index>nCount+.5)return texture2D(b,q).rgb;
+ float i=mix(index-1.,nCount-index,nReverse);
+ vec2 tile=vec2(mod(i,nCols),floor(i/nCols));
+ vec2 size=vec2(nTileW,nTileH),cell=size+2.*nGutter;
+ vec2 pixel=tile*cell+nGutter+clamp(q*size-.5,vec2(0.),size-1.)+.5;
+ return texture2D(spectrumAtlas,pixel/(cell*vec2(nCols,nRows))).rgb;
+}
+vec3 toLinearN(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(vec3(.04045),c));}
+vec3 toSrgbN(vec3 c){c=clamp(c,0.,1.);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(vec3(.0031308),c));}
+vec3 neuralAt(vec2 q,float phase){
+ float p=clamp(phase,0.,1.)*(nCount+1.);
+ float i=min(nCount,floor(p)),f=p-i;
+ vec3 c0=neuralSlice(q,i);
+ if(f<.00001)return c0;
+ vec3 c1=neuralSlice(q,i+1.);
+ if(f>.99999)return c1;
+ return toSrgbN(mix(toLinearN(c0),toLinearN(c1),f));
+}
+void main(){
+ vec2 q=vec2(v.x,1.-v.y);
+ // Final keyframe pixels are never warped or chromatically time-shifted.
+ if(t<=.00001){gl_FragColor=texture2D(a,q);return;}
+ if(t>=.99999){gl_FragColor=texture2D(b,q);return;}
+ float local=localClock(q,t);
+ if(local<=.00001){gl_FragColor=texture2D(a,q);return;}
+ if(local>=.99999){gl_FragColor=texture2D(b,q);return;}
+ float env=sin(local*3.14159265);
+ float reg=hash(floor(q*16.));
+ local=clamp(local+drift*(reg-.5)*env*.65,0.,1.);
+ if(local<=.00001){gl_FragColor=texture2D(a,q);return;}
+ if(local>=.99999){gl_FragColor=texture2D(b,q);return;}
+ env=sin(local*3.14159265);
+ vec2 d=field(q,local);
+ float seam=hash(vec2(floor(q.y*mix(4.,36.,blocks)),seed+17.))-.5;
+ d.x+=seam*.14*blocks*env;
+ vec2 uv=safeUV(q,q+d);
+ vec2 shift=vec2(chroma*env*.017*cos(q.y*24.+seed),chroma*env*.011*sin(q.x*17.));
+ float dt=nTemporal*env;
+ vec3 c;
+ if(nTemporal>.0001||chroma>.0001){
+  c=vec3(neuralAt(safeUV(q,uv+shift),local+dt).r,neuralAt(uv,local).g,neuralAt(safeUV(q,uv-shift),local-dt).b);
+ }else c=neuralAt(uv,local);
+ c+=spectral*env*.14*cos(32.*c+vec3(0.,2.1,4.2)+seed*.01);
+ gl_FragColor=vec4(clamp(c,0.,1.),1.);
+}
+`;
+function initNeuralLabGL(){
+ if(!gl)return;
+ const highp=gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT);
+ if(!highp||!highp.precision)return;
+ const p=gl.createProgram(),vs=shader(gl.VERTEX_SHADER,vertex),fs=shader(gl.FRAGMENT_SHADER,frag.slice(0,frag.indexOf('void main(){'))+neuralAtlasBody);
+ gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS)){const msg=gl.getProgramInfoLog(p);gl.deleteProgram(p);throw Error(msg)}
+ gl.useProgram(p);gl.bindBuffer(gl.ARRAY_BUFFER,quadBuffer);const attr=gl.getAttribLocation(p,'p');gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
+ for(const [name,unit] of [['a',0],['b',1],['spectrumAtlas',6],['paintMask',7]])gl.uniform1i(gl.getUniformLocation(p,name),unit);
+ for(const name of ['t','curl','chaos','stretch','drift','blocks','chroma','spectral','seed','mode','aspect','edgeMode','maskMode','maskClockMode','maskAmount','maskDensity','maskDepth','maskAngle','maskOffset','maskFeather','maskInvert','nCount','nCols','nRows','nTileW','nTileH','nGutter','nReverse','nTemporal'])neuralLabUniforms[name]=gl.getUniformLocation(p,name);
+ neuralLabProgram=p;
+}
 function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
 function initGL(){program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,frag));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
  quadBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quadBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);const p=gl.getAttribLocation(program,'p');gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,2,gl.FLOAT,false,0,0);
@@ -263,6 +331,7 @@ function initGL(){program=gl.createProgram();gl.attachShader(program,shader(gl.V
  for(const k of ['t','strength','soft','curl','chaos','stretch','drift','blocks','chroma','spectral','seed','mode','aspect','edgeMode','plateDensity','plateSpin','frequencyMix','frequencyDetail','spectrumSize','spectrumReverse','maskMode','maskClockMode','maskAmount','maskDensity','maskDepth','maskAngle','maskOffset','maskFeather','maskInvert'])uniforms[k]=gl.getUniformLocation(program,k);
 }
 try{if(gl)initGL()}catch(e){console.error(e);gl=null}
+try{initNeuralLabGL()}catch(e){console.warn('Neural Lab unavailable',e);neuralLabProgram=null}
 let out=canvas;
 if(!gl){out=document.createElement('canvas');out.id='canvas';out.width=720;out.height=720;canvas.replaceWith(out);fallback=out.getContext('2d');status('WebGL unavailable: crossfade-only fallback.')}
 const feedbackFrag=`#ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -319,7 +388,7 @@ function initFeedbackGL(){
 }
 try{initFeedbackGL()}catch(e){console.warn('Feedback unavailable',e);fbProgram=null}
 function resetFeedback(){fbValid=false;fbLastTime=null;fbSignature=''}
-function feedbackKey(){return [state.cycle,state.curve,state.aspect,state.fit,state.frames.map(f=>f.id+':'+f.duration).join(','),JSON.stringify(state.settings),JSON.stringify(state.feedback),JSON.stringify(state.mask),paintVersion].join('|')}
+function feedbackKey(){return [neuralState.active,neuralState.lab,neuralState.temporal,state.cycle,state.curve,state.aspect,state.fit,state.frames.map(f=>f.id+':'+f.duration).join(','),JSON.stringify(state.settings),JSON.stringify(state.feedback),JSON.stringify(state.mask),paintVersion].join('|')}
 function ensureFeedbackBuffers(){
  if(fbWidth===out.width&&fbHeight===out.height)return;
  fbWidth=out.width;fbHeight=out.height;
@@ -505,10 +574,20 @@ function curve(t){switch(state.curve){case'smooth':return t*t*(3-2*t);case'in':r
 function render(time=state.time){
  if(!state.frames.length){resetFeedback();if(gl){gl.clearColor(.035,.03,.055,1);gl.clear(gl.COLOR_BUFFER_BIT)}else fallback.clearRect(0,0,out.width,out.height);return}
  const seg=locate(time),a=state.frames[seg.a],b=state.frames[seg.b];if(!a||!b)return;
- if(neuralState.active){const clip=findNeuralClip(a,b);if(clip){drawNeural(a,b,curve(clamp(seg.t)),clip);return}neuralState.active=false;neuralState.draw=null;status('Neural sequence changed: generate missing transitions to re-enable pure neural playback.');refreshNeuralUI()}
+ let labClip=null;
+ if(neuralState.active){
+  const clip=findNeuralClip(a,b);
+  if(clip){if(neuralState.lab&&neuralLabProgram)labClip=clip;else{drawNeural(a,b,curve(clamp(seg.t)),clip);return}}
+  else{neuralState.active=false;neuralState.draw=null;status('Neural sequence changed: generate missing transitions to re-enable neural playback.');refreshNeuralUI()}
+ }
  const active=!!fbProgram&&state.feedback.amount>0&&state.frames.length>1,signature=active?feedbackKey():'';
  if(active&&fbValid&&signature===fbSignature&&time===fbLastTime&&fbWidth===out.width&&fbHeight===out.height)return;
- renderPair(a,b,seg.t);if(active){try{applyFeedback(time,seg.t,signature)}catch(e){console.warn('Feedback stopped',e);fbProgram=null;resetFeedback();refreshFeedbackAvailability();renderPair(a,b,seg.t);status('Feedback unavailable on this device. Base morph preserved.')}}else resetFeedback();
+ const renderBase=()=>labClip?drawNeuralLab(a,b,curve(clamp(seg.t)),labClip):renderPair(a,b,seg.t);
+ try{renderBase()}catch(e){
+  if(!labClip)throw e;
+  console.warn('Neural Lab unavailable for this pair',e);neuralState.lab=false;neuralState.draw=null;currentPair=null;resetFeedback();refreshNeuralUI();drawNeural(a,b,curve(clamp(seg.t)),labClip);status('Neural Lab atlas could not render: '+e.message+'. Pure RIFE preserved.');return;
+ }
+ if(active){try{applyFeedback(time,seg.t,signature)}catch(e){console.warn('Feedback stopped',e);fbProgram=null;resetFeedback();refreshFeedbackAvailability();renderBase();status('Feedback unavailable on this device. Base morph preserved.')}}else resetFeedback();
 }
 function renderPair(a,b,phase,settings=state.settings){
  neuralState.draw=null;const key=pairKey(a,b);
@@ -517,7 +596,7 @@ function renderPair(a,b,phase,settings=state.settings){
  if(gl){if(state.mask.type==='painted')uploadPaintMask();gl.viewport(0,0,out.width,out.height);gl.useProgram(program);const vals={t,strength:s.strength,soft:s.blend,curl:s.curl,chaos:s.chaos,stretch:s.stretch,drift:s.drift,blocks:s.blocks,chroma:s.chromatic,spectral:s.spectral,seed:s.seed,mode:['flow','mosaic','vortex','crossfade','rank','voronoi','fourier'].indexOf(s.engine),aspect:state.aspect,edgeMode:['locked','mirror','raw'].indexOf(s.edge),plateDensity:s.plateDensity,plateSpin:s.plateSpin,frequencyMix:s.frequencyMix,frequencyDetail:s.frequencyDetail,...engineData,...maskUniforms()};for(const [name,val] of Object.entries(vals))gl.uniform1f(uniforms[name],val);gl.drawArrays(gl.TRIANGLES,0,6)}
  else {fallback.globalAlpha=1;fallback.drawImage(currentPair.a,0,0,out.width,out.height);if(currentPair.b){fallback.globalAlpha=t;fallback.drawImage(currentPair.b,0,0,out.width,out.height);fallback.globalAlpha=1}}
 }
-function refreshTransport(){state.duration=total();state.time=clamp(state.time,0,state.duration);$('clock').textContent=(neuralState.active?'RIFE · ':'')+state.time.toFixed(2)+' / '+state.duration.toFixed(2)+' s';$('scrub').value=state.duration?state.time/state.duration:0;$('play').disabled=state.frames.length<2||state.exporting;$('play').textContent=state.playing?'❚❚':'▶';$('empty').style.display=state.frames.length?'none':'grid';$('renderVideo').disabled=state.frames.length<2||state.exporting||!formats.length;$('still').disabled=!state.frames.length||state.exporting;refreshRecursion();refreshPaintOverlay();refreshNeuralUI()}
+function refreshTransport(){state.duration=total();state.time=clamp(state.time,0,state.duration);$('clock').textContent=(neuralState.active?(neuralState.lab?'RIFE Lab · ':'RIFE · '):'')+state.time.toFixed(2)+' / '+state.duration.toFixed(2)+' s';$('scrub').value=state.duration?state.time/state.duration:0;$('play').disabled=state.frames.length<2||state.exporting;$('play').textContent=state.playing?'❚❚':'▶';$('empty').style.display=state.frames.length?'none':'grid';$('renderVideo').disabled=state.frames.length<2||state.exporting||!formats.length;$('still').disabled=!state.frames.length||state.exporting;refreshRecursion();refreshPaintOverlay();refreshNeuralUI()}
 function stop(){state.playing=false;refreshTransport()}
 function invalidate(){cached.clear();flowCache.clear();rankCache.clear();spectrumCache.clear();currentPair=null;resetFeedback()}
 function jump(t){state.time=clamp(t,0,total());resetFeedback();render();refreshTransport()}
@@ -704,7 +783,7 @@ function updatePaintTint(){
  ctx.putImageData(tint,0,0);
 }
 function colorPixel(data,i,high,alpha){data[i]=high?66:255;data[i+1]=high?245:93;data[i+2]=high?245:167;data[i+3]=alpha}
-function canPaint(){return !neuralState.active&&!!gl&&!!paintCanvas&&state.mask.type==='painted'&&$('paintEdit').checked&&$('masks').classList.contains('active')&&!state.exporting&&state.frames.length>0}
+function canPaint(){return (!neuralState.active||neuralState.lab)&&!!gl&&!!paintCanvas&&state.mask.type==='painted'&&$('paintEdit').checked&&$('masks').classList.contains('active')&&!state.exporting&&state.frames.length>0}
 function refreshPaintOverlay(force=false){
  if(!paintCanvas)return;
  const editing=canPaint(),overlay=$('paintOverlay'),visible=editing&&!state.playing;
@@ -795,6 +874,9 @@ function refreshNeuralUI(){
  $('useNeural').checked=neuralState.active;$('useNeural').disabled=!all||state.exporting;
  $('generateNeural').disabled=state.exporting||busy||!!plan.error||!window.Worker;
  $('clearNeural').disabled=state.exporting||!neuralState.clips.size;
+ $('neuralLab').checked=neuralState.lab&&!!neuralLabProgram;$('neuralLab').disabled=state.exporting||!neuralLabProgram;
+ $('neuralTemporal').disabled=state.exporting||!neuralState.lab||!neuralLabProgram;
+ if(!neuralLabProgram)$('neuralLabStatus').textContent='Neural Lab needs a compatible high-precision WebGL shader. Pure RIFE remains available.';
  if(!window.Worker)$('neuralNote').textContent='Your browser does not support background workers. Mathematical morphs remain available.';
  return {plan,ready,all};
 }
@@ -851,6 +933,80 @@ function drawNeural(a,b,t,found){
  if(gl){gl.viewport(0,0,out.width,out.height);gl.useProgram(program);gl.uniform1f(uniforms.t,blend);gl.uniform1f(uniforms.mode,3);gl.uniform1f(uniforms.maskMode,0);gl.uniform1f(uniforms.maskAmount,0);gl.drawArrays(gl.TRIANGLES,0,6)}
  else{fallback.globalAlpha=1;fallback.drawImage(draw.slots[0].image,0,0,out.width,out.height);fallback.globalAlpha=blend;fallback.drawImage(draw.slots[1].image,0,0,out.width,out.height);fallback.globalAlpha=1}
 }
+function neuralAtlasLayout(w,h,count,maxTexture,budget=24*1024*1024){
+ const gutter=2,max=Math.min(maxTexture,4096);let best=null;
+ for(let cols=1;cols<=count;cols++){
+  const rows=Math.ceil(count/cols);
+  function layout(scale){
+   const tw=Math.max(1,Math.floor(w*scale)),th=Math.max(1,Math.floor(h*scale));
+   const aw=cols*(tw+2*gutter),ah=rows*(th+2*gutter);
+   return {tw,th,aw,ah,cols,rows,gutter,bytes:aw*ah*4};
+  }
+  const valid=p=>p.aw<=max&&p.ah<=max&&p.bytes<=budget;
+  let p=layout(1);
+  if(!valid(p)){
+   if(!valid(layout(0)))continue;
+   let lo=0,hi=1;for(let i=0;i<18;i++){const mid=(lo+hi)*.5;if(valid(layout(mid)))lo=mid;else hi=mid}p=layout(lo);
+  }
+  const area=p.tw*p.th,old=best?best.tw*best.th:0;
+  if(!best||area>old||(area===old&&(p.bytes<best.bytes||p.bytes===best.bytes&&Math.max(p.aw,p.ah)<Math.max(best.aw,best.ah))))best=p;
+ }
+ if(!best||Math.min(best.tw,best.th)<16)throw Error('Neural atlas exceeds the GPU texture budget');
+ return best;
+}
+function resizePackedRGB(rgb,w,h,tw,th){
+ if(w===tw&&h===th)return rgb;
+ const out=new Uint8Array(tw*th*3);
+ for(let y=0;y<th;y++){
+  const sy=Math.max(0,Math.min(h-1,(y+.5)*h/th-.5)),y0=Math.floor(sy),y1=Math.min(h-1,y0+1),fy=sy-y0;
+  for(let x=0;x<tw;x++){
+   const sx=Math.max(0,Math.min(w-1,(x+.5)*w/tw-.5)),x0=Math.floor(sx),x1=Math.min(w-1,x0+1),fx=sx-x0,j=(y*tw+x)*3;
+   const a=(y0*w+x0)*3,b=(y0*w+x1)*3,c=(y1*w+x0)*3,d=(y1*w+x1)*3;
+   for(let k=0;k<3;k++)out[j+k]=Math.round((rgb[a+k]*(1-fx)+rgb[b+k]*fx)*(1-fy)+(rgb[c+k]*(1-fx)+rgb[d+k]*fx)*fy);
+  }
+ }
+ return out;
+}
+function buildNeuralAtlas(clip,layout){
+ const {tw,th,aw,ah,cols,gutter:g}=layout,cw=tw+g*2,ch=th+g*2,data=new Uint8Array(aw*ah*4);
+ for(let n=0;n<clip.frames.length;n++){
+  const source=resizePackedRGB(clip.frames[n],clip.w,clip.h,tw,th);
+  const ox=(n%cols)*cw,oy=Math.floor(n/cols)*ch;
+  for(let y=0;y<ch;y++){
+   let src=Math.max(0,Math.min(th-1,y-g))*tw*3,j=((oy+y)*aw+ox)*4;
+   for(let x=0;x<cw;x++,j+=4){
+    const i=src+Math.max(0,Math.min(tw-1,x-g))*3;
+    data[j]=source[i];data[j+1]=source[i+1];data[j+2]=source[i+2];data[j+3]=255;
+   }
+  }
+ }
+ return data;
+}
+function drawNeuralLab(a,b,t,found){
+ const clip=found.clip,key='lab|'+found.key+'|'+found.reverse+'|'+out.width+'x'+out.height;
+ if(neuralState.draw?.key!==key){
+  const layout=neuralAtlasLayout(clip.w,clip.h,clip.frames.length,gl.getParameter(gl.MAX_TEXTURE_SIZE));
+  // The atlas holds only interior samples. Endpoint originals stay in their own full-resolution textures.
+  for(const [slot,frame] of [a,b].entries()){
+   const image=cover(frame.img,out.width,out.height,neuralCanvas(slot,out.width,out.height));
+   gl.activeTexture(gl.TEXTURE0+slot);gl.bindTexture(gl.TEXTURE_2D,tex[slot?'b':'a']);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
+  }
+  const data=buildNeuralAtlas(clip,layout);
+  gl.activeTexture(gl.TEXTURE0+6);gl.bindTexture(gl.TEXTURE_2D,tex.spectrumAtlas);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,layout.aw,layout.ah,0,gl.RGBA,gl.UNSIGNED_BYTE,data);
+  const error=gl.getError();if(error!==gl.NO_ERROR)throw Error('GPU texture error '+error);
+  neuralState.draw={key,layout};
+  const dims=layout.tw!==clip.w||layout.th!==clip.h?' · atlas tiles '+layout.tw+'×'+layout.th+' (GPU memory cap)':'';
+  $('neuralLabStatus').textContent='Neural Lab ready · '+clip.frames.length+' real RIFE slices · '+(layout.bytes/1048576).toFixed(1)+' MiB active atlas'+dims+'. Masks, Abuse and Feedback are live.';
+ }
+ currentPair=null;
+ if(state.mask.type==='painted')uploadPaintMask();
+ const {layout:l}=neuralState.draw,s=state.settings;
+ gl.useProgram(neuralLabProgram);gl.viewport(0,0,out.width,out.height);
+ const vals={t,mode:7,curl:s.curl,chaos:s.chaos,stretch:s.stretch,drift:s.drift,blocks:s.blocks,chroma:s.chromatic,spectral:s.spectral,seed:s.seed,aspect:state.aspect,edgeMode:['locked','mirror','raw'].indexOf(s.edge),...maskUniforms(),nCount:clip.frames.length,nCols:l.cols,nRows:l.rows,nTileW:l.tw,nTileH:l.th,nGutter:l.gutter,nReverse:found.reverse?1:0,nTemporal:neuralState.temporal};
+ for(const [name,value] of Object.entries(vals))gl.uniform1f(neuralLabUniforms[name],value);
+ gl.drawArrays(gl.TRIANGLES,0,6);
+}
 function neuralRequest(job,type,payload={},transfer=[],onFrame=null){
  if(job.cancelled)return Promise.reject(Error('Cancelled'));
  return new Promise((resolve,reject)=>{
@@ -880,15 +1036,23 @@ function chooseNeural(setting,value){
 }
 for(const button of document.querySelectorAll('[data-neural-quality]'))button.onclick=()=>chooseNeural('quality',Number(button.dataset.neuralQuality));
 for(const button of document.querySelectorAll('[data-neural-samples]'))button.onclick=()=>chooseNeural('samples',Number(button.dataset.neuralSamples));
+$('neuralLab').onchange=e=>{
+ if(state.exporting||!neuralLabProgram)return;
+ stop();neuralState.lab=e.target.checked;neuralState.draw=null;currentPair=null;resetFeedback();refreshNeuralUI();refreshPaintOverlay(true);render();
+ status(neuralState.lab?'Neural Lab enabled. Generate samples if needed; masks, abuse and feedback are live.':'Pure RIFE selected.');
+};
+$('neuralTemporal').oninput=e=>{
+ if(state.exporting)return;neuralState.temporal=Number(e.target.value);$('neuralTemporalValue').textContent=neuralState.temporal.toFixed(2);resetFeedback();render();
+};
 $('neuralProvider').onchange=e=>{if(!state.exporting)neuralState.preference=e.target.value};
 $('useNeural').onchange=e=>{
- if(state.exporting)return;neuralState.active=e.target.checked&&refreshNeuralUI().all;neuralState.draw=null;currentPair=null;resetFeedback();refreshNeuralUI();render();status(neuralState.active?'Pure RIFE playback enabled.':'Mathematical morph playback enabled.');
+ if(state.exporting)return;neuralState.active=e.target.checked&&refreshNeuralUI().all;neuralState.draw=null;currentPair=null;resetFeedback();refreshNeuralUI();render();status(neuralState.active?(neuralState.lab?'Neural Lab playback enabled.':'Pure RIFE playback enabled.'):'Mathematical morph playback enabled.');
 };
 $('clearNeural').onclick=()=>{if(state.exporting)return;clearNeuralCache();refreshNeuralUI();render();status('Generated neural intermediates cleared; downloaded model cache retained.')};
 $('cancelNeural').onclick=()=>{const job=neuralState.job;if(job){job.cancelled=true;stopNeuralWorker(job)}};
 $('generateNeural').onclick=async()=>{
  const {plan,all}=refreshNeuralUI();if(plan.error||state.exporting||busy)return;
- if(all){neuralState.active=true;neuralState.draw=null;refreshNeuralUI();render();status('Neural transitions already prepared. Pure RIFE playback enabled.');return}
+ if(all){neuralState.active=true;neuralState.draw=null;refreshNeuralUI();render();status('Neural transitions already prepared. '+(neuralState.lab?'Neural Lab':'Pure RIFE')+' playback enabled.');return}
  if(!window.isSecureContext){status('Neural generation requires HTTPS or localhost. Open the deployed app.');return}
  stop();setLocked(true,'neural');const job={cancelled:false,serial:0,pending:null,worker:null};neuralState.job=job;
  // Keep current valid pairs, release unrelated decoded clips and large math caches before inference.
@@ -914,7 +1078,7 @@ $('generateNeural').onclick=async()=>{
    neuralState.clips.set(neuralKey(a,b,plan),{frames,w:plan.cw,h:plan.ch});provider=done.provider;refreshNeuralUI();
   }
   if(job.cancelled)throw Error('Cancelled');
-  neuralState.active=true;neuralState.draw=null;status('RIFE sequence prepared · '+provider+'. Pure neural playback ready.');
+  neuralState.active=true;neuralState.draw=null;status('RIFE sequence prepared · '+provider+'. '+(neuralState.lab?'Neural Lab':'Pure neural')+' playback ready.');
  }catch(e){neuralState.active=false;status(e.message==='Cancelled'?'Neural generation cancelled. Completed pairs kept.':'Neural generation failed: '+e.message)}
  finally{stopNeuralWorker(job,'Neural job ended');neuralState.job=null;resetFeedback();currentPair=null;setLocked(false);refreshNeuralUI();render()}
 };
