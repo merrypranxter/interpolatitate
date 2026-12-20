@@ -16,7 +16,7 @@ let transitionKey='1>2',out=createCanvas(406,720),calls=[],feedbackCalls=0,locks
 const els=new Map();function element(){return {value:'',disabled:false,hidden:false,textContent:'',children:[],append(...items){this.children.push(...items)},replaceChildren(){this.children=[]},setAttribute(){}}}
 function $(id){if(!els.has(id))els.set(id,element());return els.get(id)}
 $('contactSheetCount').value='5';
-const src=js.slice(js.indexOf('function getSegments('),js.indexOf('function renderPair('))+js.slice(js.indexOf('// Transition contact sheet UI.'),js.indexOf('// Portable projects.'));
+const src=js.slice(js.indexOf('function getSegments('),js.indexOf('function renderPair('))+js.slice(js.indexOf('// Transition contact sheet UI.'),js.indexOf('// Frame harvest UI:'));
 const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),sizeFor=n=>[Math.round(n*state.aspect/2)*2,n];
 function output(a,b,t,engine){if(failDraw)throw Error('synthetic GPU failure');calls.push({a:a.id,b:b.id,t,engine});const ctx=out.getContext('2d');ctx.fillStyle='rgb('+Math.round(255*t)+','+(a.id*50)+','+(b.id*60)+')';ctx.fillRect(0,0,out.width,out.height)}
 const clip={frames:[1,2,3],motion:{}},gl={NO_ERROR:0,isContextLost:()=>false,getError:()=>0,viewport(){}};
