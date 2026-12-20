@@ -8,6 +8,18 @@
 <style>
 :root{color-scheme:dark;--bg:#0d0c14;--panel:#191724;--line:#353146;--ink:#f3f0fa;--dim:#a7a0bb;--hot:#f5a0ff;--acid:#c6ff73;--cyan:#6ceff0;--round:14px}
 *{box-sizing:border-box}body{margin:0;color:var(--ink);background:radial-gradient(ellipse at 20% -10%,#342348 0,transparent 45%),var(--bg);font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;font-size:14px}button,input,select{font:inherit}button,select{color:inherit;background:#252138;border:1px solid var(--line);border-radius:9px;padding:11px 13px;cursor:pointer;min-height:42px}button:hover,button:focus-visible,select:focus-visible{border-color:var(--hot);outline:none}button:disabled{opacity:.4;cursor:not-allowed}button.primary{background:var(--acid);color:#1f2714;font-weight:850;border-color:transparent}button.active{background:#42274c;border-color:var(--hot);color:#ffdaff}.app{max-width:1320px;margin:auto;padding:18px clamp(12px,3vw,35px) 32px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:19px}.brand{font-size:clamp(18px,4vw,32px);font-weight:950;letter-spacing:-.065em;line-height:1}.brand span{color:var(--hot)}.subtitle{font-size:12px;letter-spacing:.13em;color:var(--dim);margin-top:6px;text-transform:uppercase}.actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.workspace{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,.75fr);gap:18px;align-items:start}.viewer{position:sticky;top:10px;background:#0a0910;border:1px solid #50415d;border-radius:var(--round);overflow:hidden;box-shadow:0 18px 60px #0007}.viewport{height:min(59vh,670px);min-height:240px;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;background:radial-gradient(ellipse,#282132,#0a0910 70%);overflow:hidden;position:relative}.viewport canvas{display:block;width:100%;height:100%;object-fit:contain;min-width:0;min-height:0}.viewport .empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:20px;pointer-events:none;color:var(--dim)}.empty strong{color:var(--ink);font-size:20px}.transport{background:#151321;padding:12px;display:grid;gap:9px}.transport-row{display:flex;gap:8px;align-items:center;justify-content:space-between}.transport-row button{min-width:44px}.time{font-variant-numeric:tabular-nums;color:var(--dim);font-size:12px}.status{color:var(--cyan);font-size:12px;min-height:18px;overflow-wrap:anywhere}.control{background:var(--panel);border:1px solid var(--line);border-radius:var(--round);padding:15px;min-width:0}.tabbar{display:flex;gap:6px;overflow-x:auto;padding-bottom:13px}.tabbar button{flex:1;white-space:nowrap;padding:9px 10px}.panel{display:none}.panel.active{display:block}h2{font-size:17px;margin:0 0 12px;letter-spacing:-.035em}p{color:var(--dim);font-size:13px;line-height:1.5;margin:6px 0 12px}.timeline{display:flex;gap:10px;overflow:auto;padding:5px 0 12px;min-height:125px}.frame{flex:none;width:108px;background:#100e19;border:1px solid var(--line);border-radius:10px;overflow:hidden}.frame.selected{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan)}.frame img{display:block;width:100%;height:76px;object-fit:cover;cursor:pointer}.frame-info{padding:5px 7px}.frame-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--dim)}.frame-actions{display:flex;gap:3px;margin-top:4px}.frame-actions button{flex:1;padding:2px;min-height:29px;font-size:13px;border-radius:5px} .drop{border:1px dashed #695275;background:#20192d;border-radius:10px;padding:14px;text-align:center;color:var(--hot);cursor:pointer}.drop.over{background:#4a285b}.split{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:10px 0}.field{display:grid;gap:5px;margin:12px 0;min-width:0}.neural-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.neural-choice button{min-width:0;text-align:left;padding:8px;font-size:12px;line-height:1.25}.neural-choice button[aria-pressed="true"]{border-color:var(--hot);background:#42274c;color:#ffdaff}.neural-choice button strong{font-size:15px;display:block}.neural-choice button small{display:block;font-size:11px;color:var(--dim)}.field label,.label{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#e7e0ef;font-size:13px}.field output{color:var(--acid);font-variant-numeric:tabular-nums;font-size:12px}input[type=range]{width:100%;accent-color:var(--hot);margin:7px 0;cursor:ew-resize;height:19px}select,input[type=number]{width:100%;min-height:42px;background:#11101b;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}.group{border-top:1px solid var(--line);padding-top:12px;margin-top:13px}.group-title{display:flex;justify-content:space-between;align-items:center;font-weight:800;gap:6px}.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:12px}.preset-grid button{text-align:left;font-weight:700;line-height:1.2}.preset-grid small{display:block;font-size:10px;color:var(--dim);font-weight:400;margin-top:5px}.pill{display:inline-block;border:1px solid #554760;border-radius:20px;padding:5px 8px;color:var(--dim);font-size:11px}.check{display:flex;align-items:center;gap:8px;margin:12px 0}.check input{accent-color:var(--acid);width:20px;height:20px}.full{width:100%}.hint{font-size:12px;color:var(--dim);line-height:1.45}.warn{color:#ffd18a}.footer{color:#7f7794;text-align:center;font-size:11px;margin-top:23px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}@media(max-width:760px){.app{padding:12px 10px 28px}.workspace{grid-template-columns:1fr;gap:12px}.viewer{top:0;z-index:5}.viewport{height:36vh;min-height:165px;max-height:380px}.transport{padding:8px;gap:4px}.transport-row button{min-height:38px;padding:8px}.control{padding:11px}header{margin-bottom:10px}.brand{font-size:22px}.subtitle{font-size:10px;letter-spacing:.05em}.actions button{min-height:36px;padding:7px 9px;font-size:12px}.split{gap:7px}.footer{margin-top:14px}}
+
+.audition-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:start;margin:12px 0}
+.audition-grid.focused{grid-template-columns:minmax(0,1fr)}
+.audition-card{display:flex;flex-direction:column;gap:8px;min-width:0;padding:8px;background:#10101b;border:1px solid var(--line);border-radius:10px}
+.audition-card[hidden]{display:none}
+.audition-card h3{font-size:12px;font-weight:700;line-height:1.2;margin:0;color:var(--ink)}
+.audition-card canvas{display:block;width:100%;height:auto;background:#090810;border-radius:5px}
+.audition-card .hint{font-size:11px;overflow-wrap:anywhere;line-height:1.3;min-height:34px;margin:0}
+.audition-card button{width:100%;padding:7px 4px;font-size:12px}
+.audition-card[data-ready="true"]{border-color:var(--cyan)}
+.audition-stage{margin:10px 0}
+@media(max-width:480px){.audition-grid{gap:5px}.audition-card{padding:5px;gap:5px}.audition-card h3{font-size:11px}.audition-card button{min-height:42px;font-size:11px}}
 </style>
 </head>
 <body>
@@ -18,7 +30,7 @@
 <section class="viewer" aria-label="Morph preview"><div class="viewport" id="viewport"><canvas id="canvas" width="720" height="720"></canvas><canvas id="paintOverlay" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;display:none;z-index:2"></canvas><div class="empty" id="empty"><strong>Choose at least two images.</strong><p>Or load the demo to see the morph engine in action.</p></div></div>
 <div class="transport"><div class="transport-row"><div><button id="play" aria-label="Play">▶</button> <button id="rewind" aria-label="Return to beginning">↺</button></div><span class="time" id="clock">0.00 / 0.00 s</span><button id="still">PNG ↓</button></div><input id="scrub" type="range" min="0" max="1" value="0" step=".0001" aria-label="Timeline playhead"><div class="status" id="status" role="status">Ready.</div></div></section>
 <section class="control">
-<nav class="tabbar" aria-label="Editor sections"><button class="active" data-tab="sequence">Sequence</button><button data-tab="neural">Neural</button><button data-tab="morph">Morph</button><button data-tab="abuse">Abuse</button><button data-tab="masks">Masks</button><button data-tab="temporal">Time Lab</button><button data-tab="feedback">Feedback</button><button data-tab="export">Export</button></nav>
+<nav class="tabbar" aria-label="Editor sections"><button class="active" data-tab="sequence">Sequence</button><button data-tab="neural">Neural</button><button data-tab="audition">Audition</button><button data-tab="morph">Morph</button><button data-tab="abuse">Abuse</button><button data-tab="masks">Masks</button><button data-tab="temporal">Time Lab</button><button data-tab="feedback">Feedback</button><button data-tab="export">Export</button></nav>
 <div class="panel active" id="sequence">
 <h2>Keyframes <span class="pill" id="count">0</span></h2>
 <div id="drop" class="drop" role="button" tabindex="0">Drop pictures or tap to import</div>
@@ -35,6 +47,7 @@
 <div class="field"><label id="neuralCheckpointLabel">RIFE checkpoint</label><div class="neural-choice" role="group" aria-labelledby="neuralCheckpointLabel">
 <button data-neural-checkpoint="rife49" aria-pressed="true"><strong>4.9</strong><small>Classic</small></button><button data-neural-checkpoint="rife425lite" aria-pressed="false"><strong>4.25 Lite</strong><small>Newer lite</small></button><button data-neural-checkpoint="rife426" aria-pressed="false"><strong>4.26</strong><small>Newer motion</small></button></div></div>
 <p class="hint" id="neuralCheckpointStatus">Classic: the original engine. Choose a newer checkpoint for another interpretation of motion.</p>
+<button class="full" id="openAudition">Compare models on one transition</button>
 <div class="field"><label id="neuralQualityLabel">Base neural long edge</label><div class="neural-choice" role="group" aria-labelledby="neuralQualityLabel">
 <button data-neural-quality="192" aria-pressed="false"><strong>192 px</strong><small>Quick test</small></button><button data-neural-quality="256" aria-pressed="true"><strong>256 px</strong><small>Phone</small></button><button data-neural-quality="384" aria-pressed="false"><strong>384 px</strong><small>Sharper</small></button><button data-neural-quality="512" aria-pressed="false"><strong>512 px</strong><small>Intensive</small></button><button data-neural-quality="768" aria-pressed="false"><strong>768 px</strong><small>Desktop</small></button></div></div>
 <div class="field"><label id="neuralSamplesLabel">In-betweens per pair</label><div class="neural-choice" role="group" aria-labelledby="neuralSamplesLabel">
@@ -68,6 +81,25 @@
 <div class="field"><label for="neuralFile">Optional local RIFE model (.onnx)</label><input type="file" id="neuralFile" accept=".onnx,application/octet-stream"></div>
 <p class="hint" id="neuralNote">With Neural Lab off, RIFE plays without spatial effects. Dense sample counts are real AI predictions, with smooth blends between them. Large batches may resize cached samples to stay within 48 MB; your original keyframes remain intact. Higher model resolutions are more demanding.</p>
 </div>
+</div>
+<div class="panel" id="audition">
+<h2>Neural audition</h2>
+<p>Compare real neural predictions of one transition before generating the sequence. Previews are clean morphs, without masks or feedback.</p>
+<div class="field"><label for="auditionPair">Transition</label><select id="auditionPair"><option value="">Import two pictures first</option></select></div>
+<div class="split"><div class="field"><label for="auditionQuality">Preview resolution</label><select id="auditionQuality"><option value="192" selected>192 px · quick</option><option value="256">256 px</option><option value="384">384 px · detailed</option></select></div><div class="field"><label for="auditionSamples">Real samples / model</label><select id="auditionSamples"><option value="3" selected>3 · quick</option><option value="7">7 · smoother</option></select></div></div>
+<div class="field"><label for="auditionRadius">Motion radius</label><select id="auditionRadius"><option value="standard">Standard</option><option value="wide">Wide</option><option value="extreme">Extreme</option><option value="auto">Auto</option></select></div>
+<button id="runAudition" class="primary full">Generate comparison</button>
+<button id="cancelAudition" class="full" style="display:none;margin-top:8px">Cancel audition</button>
+<p class="hint" id="auditionStatus" role="status">One checkpoint runs at a time. Completed previews stay available if another fails.</p>
+<div class="split"><button id="auditionPlay" aria-label="Play audition" disabled>▶ Play</button><div class="field"><label for="auditionView">View</label><select id="auditionView"><option value="all">Side by side</option><option value="rife49">Focus 4.9</option><option value="rife425lite">Focus 4.25 Lite</option><option value="rife426">Focus 4.26</option></select></div></div>
+<div class="field"><label for="auditionScrub">Shared phase <output id="auditionPhase">50%</output></label><input id="auditionScrub" type="range" min="0" max="1" value=".5" step=".001" disabled></div>
+<div id="auditionGrid" class="audition-grid">
+<article class="audition-card" data-audition-model="rife49"><h3>RIFE 4.9</h3><canvas id="audition-rife49" width="192" height="192" aria-label="RIFE 4.9 audition preview"></canvas><p id="audition-status-rife49" class="hint">Not generated</p><button data-use-audition="rife49" disabled>Use 4.9</button></article>
+<article class="audition-card" data-audition-model="rife425lite"><h3>RIFE 4.25 Lite</h3><canvas id="audition-rife425lite" width="192" height="192" aria-label="RIFE 4.25 Lite audition preview"></canvas><p id="audition-status-rife425lite" class="hint">Not generated</p><button data-use-audition="rife425lite" disabled>Use 4.25</button></article>
+<article class="audition-card" data-audition-model="rife426"><h3>RIFE 4.26</h3><canvas id="audition-rife426" width="192" height="192" aria-label="RIFE 4.26 audition preview"></canvas><p id="audition-status-rife426" class="hint">Not generated</p><button data-use-audition="rife426" disabled>Use 4.26</button></article>
+</div>
+<p class="hint">Use a model to apply its checkpoint and audition radius to Neural. Auto remains adaptive per pair. Your main quality and sample count stay as they are.</p>
+<button id="clearAudition" class="full" disabled>Clear previews</button>
 </div>
 <div class="panel" id="morph">
 <h2>Morph engine</h2>
@@ -137,6 +169,7 @@
 </main>
 <script src="offline-export.js"></script>
 <script src="neural-models.js"></script>
+<script src="neural-audition.js"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), canvas=$('canvas'), clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
@@ -680,7 +713,7 @@ function invalidate(){cached.clear();flowCache.clear();rankCache.clear();spectru
 function jump(t){state.time=clamp(t,0,total());resetFeedback();render();refreshTransport()}
 function startOf(i){return state.frames.slice(0,i).reduce((s,f)=>s+f.duration,0)}
 function select(i){state.selected=clamp(i,0,Math.max(0,state.frames.length-1));renderTimeline();jump(startOf(state.selected))}
-function renderTimeline(){$('count').textContent=state.frames.length;$('timeline').replaceChildren();for(const [i,f] of state.frames.entries()){const el=document.createElement('div');el.className='frame'+(i===state.selected?' selected':'');el.draggable=true;const img=document.createElement('img');img.src=f.thumb;img.alt=f.name;img.onclick=()=>{if(state.exporting)return;stop();select(i)};const info=document.createElement('div');info.className='frame-info';const label=document.createElement('span');label.className='frame-name';label.textContent=(i+1)+' · '+f.duration.toFixed(2)+'s · '+f.name;const actions=document.createElement('div');actions.className='frame-actions';
+function renderTimeline(){refreshAudition();$('count').textContent=state.frames.length;$('timeline').replaceChildren();for(const [i,f] of state.frames.entries()){const el=document.createElement('div');el.className='frame'+(i===state.selected?' selected':'');el.draggable=true;const img=document.createElement('img');img.src=f.thumb;img.alt=f.name;img.onclick=()=>{if(state.exporting)return;stop();select(i)};const info=document.createElement('div');info.className='frame-info';const label=document.createElement('span');label.className='frame-name';label.textContent=(i+1)+' · '+f.duration.toFixed(2)+'s · '+f.name;const actions=document.createElement('div');actions.className='frame-actions';
  for(const [icon,name,act] of [['←','Move earlier',()=>move(i,i-1)],['→','Move later',()=>move(i,i+1)],['×','Remove',()=>remove(i)]]){const k=document.createElement('button');k.textContent=icon;k.title=name;k.setAttribute('aria-label',name+' '+f.name);k.disabled=(name==='Move earlier'&&i===0)||(name==='Move later'&&i===state.frames.length-1);k.onclick=act;actions.append(k)}
  info.append(label,actions);el.append(img,info);el.ondragstart=e=>e.dataTransfer.setData('text/plain',String(i));el.ondragover=e=>e.preventDefault();el.ondrop=e=>{e.preventDefault();e.stopPropagation();if(!e.dataTransfer.files.length){const x=Number(e.dataTransfer.getData('text/plain'));if(Number.isInteger(x))move(x,i)}};$('timeline').append(el)}
  const f=state.frames[state.selected];$('duration').disabled=!f;$('duration').value=f?.duration||2;$('durationValue').textContent=(f?.duration||2).toFixed(2)+' s';refreshTransport()}
@@ -700,9 +733,9 @@ $('add').onclick=()=>$('files').click();$('files').onchange=e=>addFiles(e.target
 $('duration').oninput=e=>{const f=state.frames[state.selected];if(!f||state.exporting)return;f.duration=Math.max(.0625,Math.round(Number(e.target.value)*16)/16);e.target.value=f.duration;$('durationValue').textContent=f.duration.toFixed(2)+' s';state.duration=total();refreshTransport()};$('duration').onchange=()=>{renderTimeline();jump(state.time)}
 $('allDuration').onclick=()=>{if(state.exporting)return;const d=state.frames[state.selected]?.duration;if(!d)return;state.frames.forEach(f=>f.duration=d);renderTimeline();jump(state.time)}
 $('reverse').onclick=()=>{if(!state.exporting){state.frames.reverse();select(0)}}
-for(const k of ['cycle','curve','aspect','fit'])$(k).onchange=e=>{if(state.exporting)return;stop();state[k]=k==='aspect'?Number(e.target.value):e.target.value;if(k==='aspect'||k==='fit'){invalidate();resize()}jump(state.time);if(k==='aspect')refreshExportFormats()}
+for(const k of ['cycle','curve','aspect','fit'])$(k).onchange=e=>{if(state.exporting)return;stop();state[k]=k==='aspect'?Number(e.target.value):e.target.value;if(k==='aspect'||k==='fit'){invalidate();resize()}jump(state.time);if(k==='aspect')refreshExportFormats();refreshAudition()}
 $('scrub').oninput=e=>{if(!state.exporting){stop();jump(Number(e.target.value)*total())}};$('rewind').onclick=()=>{if(!state.exporting){stop();jump(0)}};
-$('play').onclick=()=>{if(state.frames.length<2||state.exporting)return;if(state.playing)stop();else{if(state.time>=total())jump(0);state.playing=true;lastTime=performance.now();refreshTransport()}};
+$('play').onclick=()=>{if(state.frames.length<2||state.exporting)return;if(state.playing)stop();else{stopAudition();if(state.time>=total())jump(0);state.playing=true;lastTime=performance.now();refreshTransport()}};
 function tick(now){if(state.playing&&!state.exporting){const dt=Math.min(.15,(now-lastTime)/1000);lastTime=now;let t=state.time+dt,d=total();if(t>=d){if(state.cycle==='once'){state.time=d;stop()}else state.time=t%d}else state.time=t;render();refreshTransport()}requestAnimationFrame(tick)}
 function makeSlider(key,host){const [name,min,max,step]=defs[key],div=document.createElement('div');div.className='field';const label=document.createElement('label');label.htmlFor=key;label.textContent=name;const o=document.createElement('output');o.id=key+'Val';label.append(o);const input=document.createElement('input');input.type='range';input.id=key;input.min=min;input.max=max;input.step=step;input.value=state.settings[key];input.oninput=()=>{if(state.exporting)return;state.settings[key]=Number(input.value);o.textContent=state.settings[key].toFixed(step===1?0:2);render()};div.append(label,input);host.append(div)}
 const basicMorph=['strength','blend','curl'],algorithmKeys={rankControls:['rankLocality'],plateControls:['plateDensity','plateSpin'],fourierControls:['frequencyMix','frequencyDetail']},morph=[...basicMorph,...Object.values(algorithmKeys).flat()],abuse=['chaos','stretch','drift','blocks','chromatic','spectral','seed'];for(const k of basicMorph)makeSlider(k,$('morphSliders'));for(const [host,keys] of Object.entries(algorithmKeys))for(const k of keys)makeSlider(k,$(host));for(const k of abuse)makeSlider(k,$('abuseSliders'));
@@ -716,7 +749,7 @@ $('resetAbuse').onclick=()=>{if(state.exporting)return;for(const k of abuse)stat
 const presets={clean:{},viscous:{engine:'vortex',strength:1.5,curl:1.2,stretch:.75,chaos:.25,chromatic:.15},blocks:{engine:'mosaic',strength:2.2,blocks:1,chaos:.75,drift:.45,spectral:.15},fissure:{strength:1.7,blocks:.8,drift:1.4,stretch:.5,chaos:.65,chromatic:.4},rankfall:{engine:'rank',strength:1.2,rankLocality:.12,blend:.7,chaos:.15},plates:{engine:'voronoi',strength:1.5,plateDensity:11,plateSpin:1.4,blocks:.25,drift:.35},fourier:{engine:'fourier',frequencyMix:1,frequencyDetail:.65,blend:.7}};
 for(const btn of document.querySelectorAll('[data-preset]'))btn.onclick=()=>{if(state.exporting)return;state.settings={...DEFAULT,...presets[btn.dataset.preset],edge:state.settings.edge};syncSliders();status(btn.textContent.trim().split(/\n/)[0]+' loaded.')}
 $('mutate').onclick=()=>{if(state.exporting)return;for(const k of abuse){const [,lo,hi,step]=defs[k];state.settings[k]=k==='seed'?1+Math.floor(Math.random()*999):Math.round((lo+Math.random()*(hi-lo)*.75)/step)*step}state.settings.curl=Math.random()*1.6;state.settings.strength=.65+Math.random()*1.8;syncSliders();status('Mutation '+state.settings.seed+' applied.')}
-for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{for(const t of document.querySelectorAll('[data-tab]'))t.classList.toggle('active',t===b);for(const p of document.querySelectorAll('.panel'))p.classList.toggle('active',p.id===b.dataset.tab);refreshPaintOverlay()}
+for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{for(const t of document.querySelectorAll('[data-tab]'))t.classList.toggle('active',t===b);for(const p of document.querySelectorAll('.panel'))p.classList.toggle('active',p.id===b.dataset.tab);refreshPaintOverlay();if(b.dataset.tab==='audition')refreshAudition();else{stopAudition();audition.stages.clear()}}
 const types=[['video/mp4;codecs=avc1.42E01E','Live · MP4 (H.264)'],['video/mp4','Live · MP4'],['video/webm;codecs=vp9','Live · WebM (VP9)'],['video/webm;codecs=vp8','Live · WebM (VP8)'],['video/webm','Live · WebM']];
 const liveFormats=typeof MediaRecorder!=='undefined'&&out.captureStream?types.filter(([mime])=>MediaRecorder.isTypeSupported(mime)):[];
 let formats=[],formatProbe=false,formatRevision=0;
@@ -742,7 +775,7 @@ for(const id of ['resolution','fps','bitrate'])$(id).onchange=refreshExportForma
 $('format').onchange=exportInfo;
 function download(blob,name){const link=document.createElement('a'),url=URL.createObjectURL(blob);link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 $('still').onclick=()=>{if(!state.frames.length||state.exporting)return;stop();render();out.toBlob(blob=>{if(blob)download(blob,'interpolatitate-'+Date.now()+'.png')},'image/png')}
-function setLocked(on,kind="export"){state.exporting=on;for(const el of document.querySelectorAll('.control input,.control select,.control button:not([data-tab]),header button,#scrub,#rewind')){if(el.id!=='cancelExport'&&el.id!=='cancelRecursion'&&el.id!=='cancelNeural')el.disabled=on}if(!on)renderTimeline();$('cancelExport').style.display=on&&kind==='export'?'block':'none';$('cancelRecursion').style.display=on&&kind==='bake'?'block':'none';$('cancelNeural').style.display=on&&kind==='neural'?'block':'none';refreshTransport();refreshFeedbackAvailability();refreshMaskAvailability()}
+function setLocked(on,kind="export"){state.exporting=on;if(on)stopAudition();for(const el of document.querySelectorAll('.control input,.control select,.control button:not([data-tab]),header button,#scrub,#rewind')){if(el.id!=='cancelExport'&&el.id!=='cancelRecursion'&&el.id!=='cancelNeural'&&el.id!=='cancelAudition')el.disabled=on}if(!on)renderTimeline();$('cancelExport').style.display=on&&kind==='export'?'block':'none';$('cancelRecursion').style.display=on&&kind==='bake'?'block':'none';$('cancelNeural').style.display=on&&kind==='neural'?'block':'none';$('cancelAudition').style.display=on&&kind==='audition'?'block':'none';refreshTransport();refreshFeedbackAvailability();refreshMaskAvailability();refreshAudition()}
 $('cancelExport').onclick=()=>{if(recording){recording.cancelled=true;recording.abort?.();status('Cancelling export…')}};
 $('renderVideo').onclick=async()=>{
  if(state.exporting||busy||state.frames.length<2||!formats.length||formatProbe)return;stop();const old=state.time,d=total(),fps=Number($('fps').value),res=Number($('resolution').value),mime=$('format').value,bitrate=Number($('bitrate').value);const offline=mime.startsWith('offline:');setLocked(true);const job={cancelled:false,offline,abort:null};recording=job;let stream,rec;
@@ -1193,7 +1226,7 @@ function startNeuralWorker(job,script='neural-worker.js'){
  const worker=new Worker(new URL(script,document.baseURI));job.worker=worker;
  worker.onmessage=e=>{
   const d=e.data,p=job.pending;if(!p||p.id!==d.id)return;
-  if(d.type==='progress'){status(d.message);return}
+  if(d.type==='progress'){if(job.onProgress)job.onProgress(d.message);else status(d.message);return}
   if(d.type==='frame'){try{p.onFrame?.(d)}catch(err){job.pending=null;p.reject(err)}return}
   job.pending=null;if(d.type==='error')p.reject(Error(d.message));else if(d.type==='done'||d.type==='ready')p.resolve(d);else p.reject(Error('Unexpected neural worker response'));
  };
@@ -1291,6 +1324,154 @@ $('generateNeural').onclick=async()=>{
  }catch(e){neuralState.active=false;status(e.message==='Cancelled'?'Neural generation cancelled. Completed pairs kept.':'Neural generation failed: '+e.message)}
  finally{stopNeuralWorker(job,'Neural job ended');neuralState.job=null;resetFeedback();currentPair=null;setLocked(false);refreshNeuralUI();render()}
 };
+// Audition buffers are completely separate from the timeline's 48 MiB neural cache.
+const audition={plan:null,listKey:'',results:new Map(),errors:new Map(),sources:null,stages:new Map(),job:null,pending:null,phase:.5,playing:false,raf:0};
+function auditionMessage(text){$('auditionStatus').textContent=text}
+function stopAudition(){
+ audition.playing=false;if(audition.raf)cancelAnimationFrame(audition.raf);audition.raf=0;
+ $('auditionPlay').textContent='▶ Play';$('auditionPlay').setAttribute('aria-label','Play audition');
+}
+function resetAuditionBuffers(){
+ stopAudition();audition.results.clear();audition.errors.clear();audition.sources=null;audition.stages.clear();audition.pending=null;audition.phase=.5;
+ $('auditionScrub').value='.5';$('auditionPhase').textContent='50%';
+ for(const id of NeuralAudition.IDS){const c=$('audition-'+id);c.width=audition.plan?.w||192;c.height=audition.plan?.h||192}
+}
+function refreshAudition(){
+ const select=$('auditionPair'),choices=NeuralAudition.pairs(getSegments(),state.frames),listKey=JSON.stringify(choices.map(p=>[p.id,p.from,p.to,p.a.name,p.b.name]));
+ if(audition.listKey!==listKey){
+  const prev=select.value;select.replaceChildren();audition.listKey=listKey;
+  for(const pair of choices){const o=document.createElement('option');o.value=pair.id;o.textContent=(pair.from+1)+' → '+(pair.to+1)+' · '+pair.a.name+' → '+pair.b.name;select.append(o)}
+  if(!choices.length){const o=document.createElement('option');o.value='';o.textContent='Import two pictures first';select.append(o)}
+  else select.value=(choices.find(p=>p.id===prev)||choices.find(p=>p.from===state.selected)||choices[0]).id;
+ }
+ const pair=choices.find(p=>p.id===select.value);let plan=null;
+ if(pair){
+  const [w,h]=sizeFor(Number($('auditionQuality').value));
+  plan=NeuralAudition.plan(pair,{w,h,count:Number($('auditionSamples').value),radius:$('auditionRadius').value,aspect:state.aspect,fit:state.fit});
+ }
+ if(plan?.key!==audition.plan?.key){
+  if(audition.job)cancelAudition();
+  audition.plan=plan;resetAuditionBuffers();
+  auditionMessage(plan?'Create a preview with all three models. Up to '+(plan.bytes/1048576).toFixed(1)+' MiB in generated preview frames.':'Import two pictures to audition a transition.');
+ }else audition.plan=plan;
+ refreshAuditionControls();
+}
+function refreshAuditionControls(){
+ const locked=state.exporting||!!audition.job,any=audition.results.size>0,all=audition.results.size===NeuralAudition.IDS.length;
+ const allowed=!!audition.plan&&!locked&&!busy&&!!window.Worker&&window.isSecureContext;
+ $('auditionPair').disabled=locked||!audition.plan;
+ for(const id of ['auditionQuality','auditionSamples','auditionRadius','auditionView'])$(id).disabled=locked;
+ $('auditionPlay').disabled=locked||!any;$('auditionScrub').disabled=locked||!any;
+ $('runAudition').disabled=!allowed||all;
+ $('runAudition').textContent=all?'Comparison ready':any?'Generate remaining models':'Generate comparison';
+ $('clearAudition').disabled=locked||(!any&&!audition.errors.size);
+ if(audition.job)$('cancelAudition').disabled=audition.job.cancelled;
+ for(const card of document.querySelectorAll('[data-audition-model]')){
+  const id=card.dataset.auditionModel,clip=audition.results.get(id);
+  card.dataset.ready=String(!!clip);
+  const label=$('audition-status-'+id),txt=clip?clip.w+'×'+clip.h+' · '+clip.radius+' · '+(clip.provider||'local'):audition.pending===id?'Generating…':audition.errors.get(id)||'Not generated';
+  if(label.textContent!==txt)label.textContent=txt;
+  card.querySelector('button').disabled=locked||!clip;
+ }
+}
+function auditionStage(id,slot,clip,index){
+ const p=audition.plan,sources=audition.sources;if(index===0)return sources.a;if(index===p.count+1)return sources.b;
+ let pair=audition.stages.get(id);if(!pair){pair=[{},{}];audition.stages.set(id,pair)}
+ const stage=pair[slot];if(!stage.canvas)stage.canvas=makeCanvas(clip.w,clip.h);
+ if(stage.clip!==clip||stage.index!==index){
+  const c=stage.canvas;if(c.width!==clip.w)c.width=clip.w;if(c.height!==clip.h)c.height=clip.h;
+  c.getContext('2d').putImageData(new ImageData(clip.frames[index-1],clip.w,clip.h),0,0);stage.clip=clip;stage.index=index;
+ }
+ return stage.canvas;
+}
+function drawAudition(){
+ $('auditionScrub').value=String(audition.phase);$('auditionPhase').textContent=Math.round(audition.phase*100)+'%';
+ if(!audition.plan||!audition.sources)return;
+ const p=audition.plan;
+ for(const [id,clip] of audition.results){
+  const card=document.querySelector('[data-audition-model="'+id+'"]');if(card.hidden)continue;
+  const c=$('audition-'+id);if(c.width!==p.w||c.height!==p.h){c.width=p.w;c.height=p.h}
+  const ctx=c.getContext('2d'),b=NeuralAudition.bracket(p.count,audition.phase);
+  ctx.globalAlpha=1;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  if(b.mix>=1)ctx.drawImage(auditionStage(id,1,clip,b.hi),0,0,p.w,p.h);
+  else{
+   ctx.drawImage(auditionStage(id,0,clip,b.lo),0,0,p.w,p.h);
+   if(b.mix>0){ctx.globalAlpha=b.mix;ctx.drawImage(auditionStage(id,1,clip,b.hi),0,0,p.w,p.h);ctx.globalAlpha=1}
+  }
+ }
+}
+function auditionView(){
+ const value=$('auditionView').value;$('auditionGrid').classList.toggle('focused',value!=='all');
+ for(const card of document.querySelectorAll('[data-audition-model]'))card.hidden=value!=='all'&&card.dataset.auditionModel!==value;
+ drawAudition();
+}
+function cancelAudition(){
+ const job=audition.job;if(!job)return;
+ job.cancelled=true;if(job.current){job.current.cancelled=true;stopNeuralWorker(job.current)}
+ auditionMessage('Cancelling audition…');$('cancelAudition').disabled=true;
+}
+async function loadAuditionModel(id,p,job,localFile,preference){
+ const spec=NeuralModels.get(id),sub={cancelled:false,serial:0,pending:null,worker:null,onProgress:message=>auditionMessage(spec.label+' · '+message)};
+ job.current=sub;
+ try{
+  if(job.cancelled)throw Error('Cancelled');
+  const selectedFile=localFile?.id===id?localFile.file:null;
+  if(selectedFile&&selectedFile.size!==spec.bytes)throw Error('Selected local file is not '+spec.label);
+  const model=selectedFile?await selectedFile.arrayBuffer():null;
+  if(job.cancelled)throw Error('Cancelled');startNeuralWorker(sub);
+  const ready=await neuralRequest(sub,'init',{model,checkpoint:id,preference},model?[model]:[]);
+  if(ready.checkpoint!==id)throw Error('Worker initialized the wrong model');
+  if(job.cancelled)throw Error('Cancelled');
+  const first=audition.sources.a.getContext('2d').getImageData(0,0,p.w,p.h).data,second=audition.sources.b.getContext('2d').getImageData(0,0,p.w,p.h).data;
+  const collection=NeuralAudition.collector(id,p);
+  const done=await neuralRequest(sub,'interpolate',{first:first.buffer,second:second.buffer,width:p.w,height:p.h,count:p.count,radius:p.radius},[first.buffer,second.buffer],d=>{
+   collection.add(d);auditionMessage(spec.label+' · sample '+d.i+' / '+p.count+' · '+d.radius+' · '+d.provider);
+  });
+  return collection.finish(done);
+ }finally{stopNeuralWorker(sub,'Audition checkpoint finished');job.current=null}
+}
+async function runAudition(){
+ refreshAudition();const p=audition.plan;if(!p||state.exporting||busy||audition.job||!window.Worker||!window.isSecureContext||audition.results.size===NeuralAudition.IDS.length)return;
+ stop();stopAudition();
+ const file=$('neuralFile').files?.[0],localFile=file?{id:neuralState.checkpoint,file}:null,preference=neuralState.preference;
+ const job={cancelled:false,current:null};audition.job=job;setLocked(true,'audition');
+ try{
+  if(!audition.sources)audition.sources={a:cover(p.pair.a.img,p.w,p.h),b:cover(p.pair.b.img,p.w,p.h)};
+  const result=await NeuralAudition.run({results:audition.results,job,load:id=>loadAuditionModel(id,p,job,localFile,preference),
+   onStart(id){audition.pending=id;audition.errors.delete(id);auditionMessage('Starting '+NeuralModels.get(id).label+'…');refreshAuditionControls()},
+   onResult(id){audition.pending=null;refreshAuditionControls();drawAudition()},
+   onFailure(id,e){audition.pending=null;audition.errors.set(id,e.message||String(e));refreshAuditionControls()}
+  });
+  auditionMessage(result.cancelled?'Audition cancelled. '+result.completed+' completed preview(s) kept.':result.completed===NeuralAudition.IDS.length?'All three models ready. Scrub or play to compare them.':result.completed+' / '+NeuralAudition.IDS.length+' ready. Retry missing models or use a completed preview.');
+  status(result.cancelled?'Audition cancelled. Completed previews kept.':'Audition · '+result.completed+' models ready. Main sequence unchanged.');
+ }catch(e){auditionMessage('Audition: '+e.message);status('Audition: '+e.message)}
+ finally{audition.pending=null;audition.job=null;setLocked(false);refreshAuditionControls();drawAudition()}
+}
+$('openAudition').onclick=()=>{if(!state.exporting)document.querySelector('[data-tab="audition"]').click()};
+for(const id of ['auditionPair','auditionQuality','auditionSamples','auditionRadius'])$(id).onchange=()=>{if(!state.exporting)refreshAudition()};
+$('auditionView').onchange=auditionView;
+$('auditionScrub').oninput=e=>{if(state.exporting)return;stopAudition();audition.phase=Number(e.target.value);drawAudition()};
+$('auditionPlay').onclick=()=>{
+ if(state.exporting||!audition.results.size)return;
+ if(audition.playing){stopAudition();return}
+ stop();audition.playing=true;$('auditionPlay').textContent='Ⅱ Pause';$('auditionPlay').setAttribute('aria-label','Pause audition');
+ const start=performance.now(),phase=audition.phase;let last=-Infinity;
+ function step(now){
+  if(!audition.playing||state.exporting||!$('audition').classList.contains('active')){stopAudition();return}
+  if(now-last>=1000/30){last=now;audition.phase=(phase+(now-start)/2500)%1;drawAudition()}
+  audition.raf=requestAnimationFrame(step);
+ }
+ audition.raf=requestAnimationFrame(step);
+};
+$('runAudition').onclick=runAudition;$('cancelAudition').onclick=cancelAudition;
+$('clearAudition').onclick=()=>{if(state.exporting)return;resetAuditionBuffers();refreshAuditionControls();auditionMessage('Previews cleared. Generate a fresh comparison.')};
+for(const button of document.querySelectorAll('[data-use-audition]'))button.onclick=()=>{
+ const id=button.dataset.useAudition,clip=audition.results.get(id);if(!clip||state.exporting||!audition.plan)return;
+ // Preserve the audition radius setting (Auto still adapts to each full-sequence pair).
+ const radius=audition.plan.radius;chooseNeural('checkpoint',id);chooseNeural('radius',radius);
+ document.querySelector('[data-tab="neural"]').click();status(NeuralModels.get(id).label+' · '+radius+' selected. Generate neural transitions to apply to the full sequence.');
+};
+
 initPaint();resize();syncSliders();syncFeedback();syncMaskControls();renderTimeline();render();refreshExportFormats();requestAnimationFrame(tick);
 </script>
 </body>
