@@ -33,6 +33,13 @@
 .choreo-score button span{display:block;color:var(--dim);font-size:10px}
 .choreo-options summary{font-weight:800;cursor:pointer;padding:5px 0}
 .choreo-options .split,#transitions .split{grid-template-columns:repeat(2,minmax(0,1fr))}
+.contact-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:9px 0}
+.contact-grid button{min-width:0;min-height:44px;padding:4px;background:#100e19;border-radius:6px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;gap:4px}
+.contact-grid canvas{width:100%;height:auto;display:block;border-radius:3px}
+.contact-grid span{font-size:10px;color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+.contact-grid button:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+#contactSheetCancel[hidden]{display:none}
+
 
 </style>
 </head>
@@ -77,6 +84,15 @@
 <button id="transitionPreview" class="full">Preview midpoint</button>
 <p class="hint" id="transitionSummary" role="status"></p>
 <div class="choreo-score" id="choreoScore" aria-label="Transition score"></div>
+<details class="group choreo-options" open>
+<summary>Inspect the in-betweens</summary>
+<div class="split"><div class="field"><label for="contactSheetCount">Sample frames</label><select id="contactSheetCount"><option value="5">5 · quick</option><option value="9" selected>9 · detailed</option><option value="13">13 · fine</option></select></div><div class="field" style="align-self:end"><button id="contactSheetRender" class="primary">Render sheet</button></div></div>
+<button id="contactSheetCancel" class="full" hidden>Cancel sheet</button>
+<p class="hint" id="contactSheetStatus" role="status">Render the selected pair at evenly spaced times. Tap a frame to inspect it in the main viewer.</p>
+<div class="contact-grid" id="contactSheetGrid" aria-label="Sampled frames"></div>
+<div class="split"><button id="contactSheetSave" disabled>Save sheet PNG</button><button id="contactSheetClear" disabled>Clear sheet</button></div>
+<p class="hint">Samples use the selected engine, timing, and supported effects at 384 px inspection quality. Tap a tile for the normal preview resolution. Feedback history is excluded; nothing is added to the timeline.</p>
+</details>
 <details class="group choreo-options" open>
 <summary>Sequence choreography</summary>
 <div class="split"><div class="field"><label for="choreoStyle">Motion arc</label><select id="choreoStyle"><option value="melt">Viscous tide</option><option value="pulse">Pulse / release</option><option value="fracture">Fault-line crescendo</option><option value="dream">Chromatic sleepwalk</option></select></div><div class="field"><label for="choreoMode">Engine policy</label><select id="choreoMode"><option value="hybrid">Hybrid: global + math</option><option value="global">Keep global playback</option><option value="math">All mathematical</option></select></div></div>
@@ -274,6 +290,7 @@
 <script src="batch-alignment.js"></script>
 <script src="transition-profiles.js"></script>
 <script src="transition-choreography.js"></script>
+<script src="transition-contact-sheet.js"></script>
 <script src="project-file.js"></script>
 <script src="recovery-store.js"></script>
 <script>
@@ -794,21 +811,21 @@ function getSegments(F=state.frames,cycle=state.cycle){const n=F.length,seg=[];i
 function total(){return getSegments().reduce((s,x)=>s+x.d,0)}
 function locate(t){let seg=getSegments();if(!seg.length)return{a:0,b:0,t:0};let cur=Math.max(0,t);for(const s of seg){if(cur<s.d)return{...s,t:cur/s.d};cur-=s.d}return{...seg.at(-1),t:1}}
 function curve(t,kind=state.curve){switch(kind){case'smooth':return t*t*(3-2*t);case'in':return t*t;case'out':return 1-(1-t)**2;case'steps':return t===1?1:Math.floor(t*12)/12;default:return t}}
-function render(time=state.time){
+function render(time=state.time,options={}){
  if(!state.frames.length){resetFeedback();if(gl){gl.clearColor(.035,.03,.055,1);gl.clear(gl.COLOR_BUFFER_BIT)}else fallback.clearRect(0,0,out.width,out.height);return}
- const seg=locate(time),a=state.frames[seg.a],b=state.frames[seg.b];if(!a||!b)return;
+ const seg=options.segment||locate(time),a=state.frames[seg.a],b=state.frames[seg.b];if(!a||!b)return;
  const config=TransitionProfiles.resolve(state.profiles,a,b,state.settings,state.curve,neuralState.active),phase=curve(clamp(seg.t),config.curve);
  let labClip=null;
  if(config.neural){
   const clip=findNeuralClip(a,b);
   if(clip){if(neuralLabProgram&&(neuralState.lab||neuralState.crisp>0||(clip.clip.motion&&neuralState.motion>0)||(clip.clip.motion?.transport&&neuralState.detail>0)))labClip=clip;else{drawNeural(a,b,phase,clip);return}}
-  else{if(recording?.offline)throw Error('A neural transition is missing. Generate all transitions before exporting.');neuralState.active=false;neuralState.draw=null;status('Neural sequence changed: generate missing transitions to re-enable neural playback.');refreshNeuralUI()}
+  else{if(options.inspect||recording?.offline)throw Error('A neural transition is missing. Generate all transitions before exporting.');neuralState.active=false;neuralState.draw=null;status('Neural sequence changed: generate missing transitions to re-enable neural playback.');refreshNeuralUI()}
  }
- const active=(!config.neural||!neuralState.active||neuralState.lab)&&!!fbProgram&&state.feedback.amount>0&&state.frames.length>1,signature=active?feedbackKey():'';
+ const active=!options.inspect&&(!config.neural||!neuralState.active||neuralState.lab)&&!!fbProgram&&state.feedback.amount>0&&state.frames.length>1,signature=active?feedbackKey():'';
  if(active&&fbValid&&signature===fbSignature&&time===fbLastTime&&fbWidth===out.width&&fbHeight===out.height)return;
  const renderBase=()=>labClip?drawNeuralLab(a,b,phase,labClip,config.settings):renderPair(a,b,seg.t,config.settings,config.curve);
  try{renderBase()}catch(e){
-  if(!labClip||recording?.offline)throw e;
+  if(!labClip||options.inspect||recording?.offline)throw e;
   console.warn('Neural Lab unavailable for this pair',e);neuralState.lab=false;neuralState.motion=0;neuralState.crisp=0;neuralState.detail=0;for(const id of ['neuralMotion','neuralCrisp','neuralDetail']){$(id).value=0;$(id+'Value').textContent='0.00'}neuralState.draw=null;currentPair=null;resetFeedback();refreshNeuralUI();drawNeural(a,b,phase,labClip);status('Neural Lab atlas could not render: '+e.message+'. Pure RIFE preserved.');return;
  }
  if(active){try{applyFeedback(time,seg.t,signature)}catch(e){if(recording?.offline)throw e;console.warn('Feedback stopped',e);fbProgram=null;resetFeedback();refreshFeedbackAvailability();renderBase();status('Feedback unavailable on this device. Base morph preserved.')}}else resetFeedback();
@@ -862,7 +879,7 @@ $('resetAbuse').onclick=()=>{if(state.exporting)return;for(const k of abuse)stat
 const presets={clean:{},viscous:{engine:'vortex',strength:1.5,curl:1.2,stretch:.75,chaos:.25,chromatic:.15},blocks:{engine:'mosaic',strength:2.2,blocks:1,chaos:.75,drift:.45,spectral:.15},fissure:{strength:1.7,blocks:.8,drift:1.4,stretch:.5,chaos:.65,chromatic:.4},rankfall:{engine:'rank',strength:1.2,rankLocality:.12,blend:.7,chaos:.15},plates:{engine:'voronoi',strength:1.5,plateDensity:11,plateSpin:1.4,blocks:.25,drift:.35},fourier:{engine:'fourier',frequencyMix:1,frequencyDetail:.65,blend:.7}};
 for(const btn of document.querySelectorAll('[data-preset]'))btn.onclick=()=>{if(state.exporting)return;state.settings={...DEFAULT,...presets[btn.dataset.preset],edge:state.settings.edge};syncSliders();status(btn.textContent.trim().split(/\n/)[0]+' loaded.')}
 $('mutate').onclick=()=>{if(state.exporting)return;for(const k of abuse){const [,lo,hi,step]=defs[k];state.settings[k]=k==='seed'?1+Math.floor(Math.random()*999):Math.round((lo+Math.random()*(hi-lo)*.75)/step)*step}state.settings.curl=Math.random()*1.6;state.settings.strength=.65+Math.random()*1.8;syncSliders();status('Mutation '+state.settings.seed+' applied.')}
-for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{for(const t of document.querySelectorAll('[data-tab]'))t.classList.toggle('active',t===b);for(const p of document.querySelectorAll('.panel'))p.classList.toggle('active',p.id===b.dataset.tab);refreshPaintOverlay();if(b.dataset.tab==='audition')refreshAudition();else{stopAudition();audition.stages.clear()}if(b.dataset.tab==='transitions')refreshTransitions();if(b.dataset.tab==='align')refreshAlignment(true);else endAlignmentDrag()}
+for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{for(const t of document.querySelectorAll('[data-tab]'))t.classList.toggle('active',t===b);for(const p of document.querySelectorAll('.panel'))p.classList.toggle('active',p.id===b.dataset.tab);refreshPaintOverlay();if(b.dataset.tab==='audition')refreshAudition();else{stopAudition();audition.stages.clear()}if(b.dataset.tab==='transitions')refreshTransitions();else cancelContactSheet();if(b.dataset.tab==='align')refreshAlignment(true);else endAlignmentDrag()}
 const types=[['video/mp4;codecs=avc1.42E01E','Live · MP4 (H.264)'],['video/mp4','Live · MP4'],['video/webm;codecs=vp9','Live · WebM (VP9)'],['video/webm;codecs=vp8','Live · WebM (VP8)'],['video/webm','Live · WebM']];
 const liveFormats=typeof MediaRecorder!=='undefined'&&out.captureStream?types.filter(([mime])=>MediaRecorder.isTypeSupported(mime)):[];
 let formats=[],formatProbe=false,formatRevision=0;
@@ -888,7 +905,7 @@ for(const id of ['resolution','fps','bitrate'])$(id).onchange=refreshExportForma
 $('format').onchange=exportInfo;
 function download(blob,name){const link=document.createElement('a'),url=URL.createObjectURL(blob);link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 $('still').onclick=()=>{if(!state.frames.length||state.exporting)return;stop();render();out.toBlob(blob=>{if(blob)download(blob,'interpolatitate-'+Date.now()+'.png')},'image/png')}
-function setLocked(on,kind="export"){state.exporting=on;if(on){stopAudition();endAlignmentDrag()}for(const el of document.querySelectorAll('.control input,.control select,.control button:not([data-tab]),header button,#scrub,#rewind')){if(el.id!=='cancelExport'&&el.id!=='cancelRecursion'&&el.id!=='cancelNeural'&&el.id!=='cancelAudition'&&el.id!=='cancelAutoAlignment'&&el.id!=='cancelBatchAlignment'&&el.id!=='cancelProjectIO')el.disabled=on}if(!on)renderTimeline();$('cancelExport').style.display=on&&kind==='export'?'block':'none';$('cancelRecursion').style.display=on&&kind==='bake'?'block':'none';$('cancelNeural').style.display=on&&kind==='neural'?'block':'none';$('cancelAudition').style.display=on&&kind==='audition'?'block':'none';$('cancelAutoAlignment').style.display=on&&kind==='alignment'?'block':'none';$('cancelBatchAlignment').style.display=on&&kind==='batchAlignment'?'block':'none';$('cancelProjectIO').style.display=on&&kind==='project'?'block':'none';$('projectFile').disabled=on;refreshTransport();refreshFeedbackAvailability();refreshMaskAvailability();refreshAudition();refreshAlignment();refreshTransitions()}
+function setLocked(on,kind="export"){state.exporting=on;if(on){stopAudition();endAlignmentDrag()}for(const el of document.querySelectorAll('.control input,.control select,.control button:not([data-tab]),header button,#scrub,#rewind')){if(el.id!=='cancelExport'&&el.id!=='cancelRecursion'&&el.id!=='cancelNeural'&&el.id!=='cancelAudition'&&el.id!=='cancelAutoAlignment'&&el.id!=='cancelBatchAlignment'&&el.id!=='cancelProjectIO'&&el.id!=='contactSheetCancel')el.disabled=on}if(!on)renderTimeline();$('cancelExport').style.display=on&&kind==='export'?'block':'none';$('cancelRecursion').style.display=on&&kind==='bake'?'block':'none';$('cancelNeural').style.display=on&&kind==='neural'?'block':'none';$('cancelAudition').style.display=on&&kind==='audition'?'block':'none';$('cancelAutoAlignment').style.display=on&&kind==='alignment'?'block':'none';$('cancelBatchAlignment').style.display=on&&kind==='batchAlignment'?'block':'none';$('cancelProjectIO').style.display=on&&kind==='project'?'block':'none';$('projectFile').disabled=on;refreshTransport();refreshFeedbackAvailability();refreshMaskAvailability();refreshAudition();refreshAlignment();refreshTransitions()}
 $('cancelExport').onclick=()=>{if(recording){recording.cancelled=true;recording.abort?.();status('Cancelling export…')}};
 $('renderVideo').onclick=async()=>{
  if(state.exporting||busy||state.frames.length<2||!formats.length||formatProbe)return;stop();const old=state.time,d=total(),fps=Number($('fps').value),res=Number($('resolution').value),mime=$('format').value,bitrate=Number($('bitrate').value);const offline=mime.startsWith('offline:');setLocked(true);const job={cancelled:false,offline,abort:null};recording=job;let stream,rec;
@@ -1959,7 +1976,7 @@ function refreshTransitions(){
  for(const k of Object.keys(defs)){const v=p.effects?.[k]??state.settings[k];$('transition_'+k).value=v;$('transition_'+k+'Val').textContent=v.toFixed(k==='seed'||k==='plateDensity'?0:2);$('transition_'+k).disabled=locked||!p.effects}
  const active=transitionChoices.filter(s=>state.profiles.has(s.key)).length;
  $('transitionSummary').textContent=(selected?selected.d.toFixed(2)+' s · '+(p.engine?'Local math engine': 'Global playback')+' · ': '')+active+' active / '+state.profiles.size+' saved profiles'+(selected&&state.cycle==='pingpong'?' · Duration shared with reverse link':'');
- refreshChoreoControls();
+ refreshChoreoControls();refreshContactSheet();
 }
 function previewTransition(){const s=transitionChoices.find(s=>s.key===transitionKey);if(!s||state.exporting)return;stop();jump(s.offset+s.d*.5)}
 function editTransition(patch){
@@ -1990,6 +2007,103 @@ $('transitionMutate').onclick=()=>{
 $('transitionReset').onclick=()=>editTransition({curve:null,engine:null,effects:null});
 $('transitionClear').onclick=()=>{if(state.exporting||!state.profiles.size||!confirm('Remove all transition overrides, including inactive pairs?'))return;state.profiles.clear();state.profileRevision++;stop();refreshTransitions();resetFeedback();render()};
 $('openTransition').onclick=()=>{if(state.exporting)return;const choices=TransitionProfiles.choices(getSegments(),state.frames),s=choices.find(s=>s.a===state.selected)||choices.at(-1);if(!s)return;transitionKey=s.key;document.querySelector('[data-tab="transitions"]').click();previewTransition()};
+
+// Transition contact sheet UI. Explicit sample times reuse the normal renderer;
+// inspect mode excludes stateful feedback and fails instead of changing playback mode.
+const contactSheet={job:null,result:null,saving:false,ids:new WeakMap(),serial:0};
+function contactIdentity(value){
+ if(!value||typeof value!=='object')return 0;
+ if(!contactSheet.ids.has(value))contactSheet.ids.set(value,++contactSheet.serial);
+ return contactSheet.ids.get(value);
+}
+function selectedContactPair(){return transitionChoices.find(s=>s.key===transitionKey)||null}
+function contactConfig(s){
+ if(!s)return null;
+ const a=state.frames[s.a],b=state.frames[s.b],c=TransitionProfiles.resolve(state.profiles,a,b,state.settings,state.curve,neuralState.active),found=c.neural?findNeuralClip(a,b):null;
+ const signature=JSON.stringify([s.key,s.offset,s.d,a.name,b.name,FrameAlignment.token(a),FrameAlignment.token(b),contactIdentity(a.img),contactIdentity(b.img),state.aspect,state.fit,c,!!gl,!!neuralLabProgram,state.mask,paintVersion,neuralState.checkpoint,neuralState.lab,neuralState.temporal,neuralState.motion,neuralState.crisp,neuralState.detail,found?.key,found?.reverse,contactIdentity(found?.clip),contactIdentity(found?.clip.motion),$('contactSheetCount').value]);
+ const engine=c.neural?NeuralModels.get(neuralState.checkpoint).label+(neuralLabProgram&&neuralState.lab?' Lab':''):gl?c.settings.engine:'Canvas2D crossfade';
+ return {signature,engine,curve:c.curve,a,b};
+}
+function dropContactResult(result=contactSheet.result){
+ if(!result)return;
+ for(const sample of result.samples){sample.canvas.width=1;sample.canvas.height=1}
+ if(result===contactSheet.result){contactSheet.result=null;$('contactSheetGrid').replaceChildren()}
+}
+function refreshContactSheet(){
+ const pair=selectedContactPair(),job=contactSheet.job;
+ if(contactSheet.result&&!job&&(!pair||contactConfig(pair).signature!==contactSheet.result.signature)){
+  dropContactResult();$('contactSheetStatus').textContent='Pair or render settings changed. Render a fresh sheet.';
+ }
+ const locked=state.exporting||!!job||!pair;
+ $('contactSheetCount').disabled=locked;$('contactSheetRender').disabled=locked||busy;
+ $('contactSheetClear').disabled=locked||!contactSheet.result;$('contactSheetSave').disabled=locked||!contactSheet.result||contactSheet.saving;
+ $('contactSheetCancel').hidden=!job;$('contactSheetCancel').disabled=!job||job.cancelled;
+}
+function cancelContactSheet(){if(contactSheet.job){contactSheet.job.cancelled=true;$('contactSheetCancel').disabled=true}}
+function showContactResult(result){
+ const grid=$('contactSheetGrid');grid.replaceChildren();
+ for(const sample of result.samples){
+  const btn=document.createElement('button');btn.type='button';const caption=TransitionContactSheet.label(sample);btn.setAttribute('aria-label','Preview '+caption);
+  const label=document.createElement('span');label.textContent=caption;btn.append(sample.canvas,label);
+  btn.onclick=()=>{
+   if(state.exporting||contactSheet.job||contactSheet.result!==result)return;
+   const s=selectedContactPair();if(!s||contactConfig(s).signature!==result.signature){refreshContactSheet();return}
+   stop();jump(sample.time);
+  };grid.append(btn);
+ }
+}
+async function generateContactSheet(){
+ if(state.exporting||busy||contactSheet.job)return;
+ const pair=selectedContactPair();if(!pair)return;
+ const oldTime=state.time,oldW=out.width,oldH=out.height;
+ stop();
+ let config,samples;try{config=contactConfig(pair);samples=TransitionContactSheet.plan(pair,Number($('contactSheetCount').value))}catch(e){$('contactSheetStatus').textContent=e.message;return}
+ const [w,h]=sizeFor(TransitionContactSheet.THUMB_LONG);
+ const result={signature:config.signature,w,h,title:config.a.name+' → '+config.b.name,description:config.engine+' · '+config.curve+' timing · no feedback',samples:[]};
+ const job={cancelled:false};contactSheet.job=job;dropContactResult();setLocked(true,'contactSheet');
+ $('contactSheetStatus').textContent='Rendering '+samples.length+' preview samples…';
+ try{
+  resize(TransitionContactSheet.RENDER_LONG);resetFeedback();
+  for(const [i,sample] of samples.entries()){
+   if(job.cancelled)throw Error('Cancelled');
+   if(contactConfig(pair).signature!==config.signature)throw Error('Render settings changed.');
+   // Passing the exact directed segment also handles the terminal 100% sample:
+   // locate(time) alone would select the next link at a boundary.
+   render(sample.time,{inspect:true,segment:{...pair,t:sample.t}});
+   if(gl){if(gl.isContextLost())throw Error('GPU context lost.');const e=gl.getError();if(e!==gl.NO_ERROR)throw Error('GPU render error '+e)}
+   const c=makeCanvas(w,h);c.getContext('2d').drawImage(out,0,0,w,h);
+   result.samples.push({...sample,canvas:c});
+   $('contactSheetStatus').textContent='Rendering '+(i+1)+' / '+samples.length+' samples…';
+   await yieldUI();
+  }
+  if(job.cancelled)throw Error('Cancelled');
+  if(contactConfig(pair).signature!==config.signature)throw Error('Render settings changed.');
+  contactSheet.result=result;showContactResult(result);
+  $('contactSheetStatus').textContent=samples.length+' frames · '+result.description+'. Tap a sample to inspect it.';
+ }catch(e){
+  dropContactResult(result);$('contactSheetStatus').textContent=job.cancelled?'Contact sheet cancelled. Sequence unchanged.':'Could not render sheet: '+e.message;
+ }finally{
+  // Never strand the editor at the reduced inspection resolution or sample time.
+  contactSheet.job=null;
+  if(out.width!==oldW||out.height!==oldH){out.width=oldW;out.height=oldH;if(gl)gl.viewport(0,0,oldW,oldH)}
+  currentPair=null;neuralState.draw=null;resetFeedback();state.time=oldTime;
+  try{render(oldTime)}catch(e){status('Preview restore: '+e.message)}
+  finally{setLocked(false);refreshContactSheet()}
+ }
+}
+$('contactSheetRender').onclick=generateContactSheet;
+$('contactSheetCancel').onclick=cancelContactSheet;
+$('contactSheetCount').onchange=()=>{if(!state.exporting){dropContactResult();$('contactSheetStatus').textContent='Render a fresh sheet with the new sample count.';refreshContactSheet()}};
+$('contactSheetClear').onclick=()=>{if(state.exporting)return;dropContactResult();$('contactSheetStatus').textContent='Contact sheet cleared.';refreshContactSheet()};
+$('contactSheetSave').onclick=()=>{
+ const result=contactSheet.result,pair=selectedContactPair();
+ if(state.exporting||contactSheet.saving||!result||!pair)return;
+ if(contactConfig(pair).signature!==result.signature){refreshContactSheet();return}
+ try{
+  const c=TransitionContactSheet.compose(makeCanvas,result);contactSheet.saving=true;refreshContactSheet();
+  c.toBlob(blob=>{c.width=c.height=1;contactSheet.saving=false;refreshContactSheet();if(blob)download(blob,'interpolatitate-contact-sheet-'+Date.now()+'.png');else status('Could not encode the contact sheet.')},'image/png');
+ }catch(e){contactSheet.saving=false;refreshContactSheet();status('Contact sheet PNG: '+e.message)}
+};
 
 // Portable projects. Only committed visual state is serialized. A prepared file
 // is an immutable snapshot, and opening validates/stages all assets before commit.
