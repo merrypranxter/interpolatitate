@@ -80,6 +80,27 @@
 <button id="applyAlignment" class="primary full" disabled>Apply alignment</button>
 <div class="align-buttons"><button id="resetAlignment" disabled>Reset draft</button><button id="discardAlignment" disabled>Discard draft</button><button id="undoAlignment" disabled>Undo last alignment</button></div>
 <p class="hint" id="alignStatus" role="status">Edits are a preview until you apply them. Only neural pairs touching the edited image need to regenerate.</p>
+<div class="group">
+<div class="group-title">Batch auto alignment</div>
+<div class="field"><label for="batchAnchor">Keep this image fixed</label><select id="batchAnchor"></select></div>
+<div class="field"><label for="batchStrategy">Reference strategy</label><select id="batchStrategy"><option value="anchor">Fixed anchor · stable composition</option><option value="chain">Neighbor chain · follow gradual change</option></select></div>
+<div class="field"><label for="batchMode">Search</label><select id="batchMode"><option value="similarity">Position, scale &amp; rotation</option><option value="translation">Position only</option></select></div>
+<button id="scanBatchAlignment" class="full" disabled>Scan sequence for alignment</button>
+<button id="cancelBatchAlignment" class="full" style="display:none">Cancel batch search</button>
+<p class="hint" id="batchStatus" role="status">No images change during scanning. Review the results before applying.</p>
+<div id="batchReviewPanel" hidden>
+<div class="field"><label for="batchReview">Review a result</label><select id="batchReview"></select></div>
+<div class="field"><label for="batchView">Comparison</label><select id="batchView"><option value="after">Proposed onion skin</option><option value="before">Current onion skin</option><option value="difference">Proposed difference</option><option value="moving">Proposed image only</option><option value="reference">Reference only</option></select></div>
+<div class="align-viewport"><canvas id="batchCanvas" width="288" height="288" aria-label="Batch alignment comparison"></canvas></div>
+<p class="hint" id="batchDetail"></p>
+<label class="check"><input id="batchInclude" type="checkbox"> Include this suggestion</label>
+<div class="split"><button id="batchStrong">Select strong matches</button><button id="batchNone">Select none</button></div>
+<button id="applyBatchAlignment" class="primary full" disabled>Apply selected suggestions</button>
+<button id="discardBatchAlignment" class="full" style="margin-top:6px">Discard suggestions</button>
+</div>
+<button id="undoBatchAlignment" class="full" style="margin-top:8px" disabled>Undo last batch alignment</button>
+<p class="hint">Fixed anchor keeps one shared viewpoint. Neighbor chain follows nearby images and can drift; dependent suggestions must be accepted together. The closing loop is not optimized.</p>
+</div>
 </div>
 <div class="panel" id="neural">
 <h2>Neural morph · RIFE</h2>
@@ -211,6 +232,7 @@
 <script src="neural-models.js"></script>
 <script src="neural-audition.js"></script>
 <script src="frame-alignment.js"></script>
+<script src="batch-alignment.js"></script>
 <script src="project-file.js"></script>
 <script src="recovery-store.js"></script>
 <script>
@@ -824,7 +846,7 @@ for(const id of ['resolution','fps','bitrate'])$(id).onchange=refreshExportForma
 $('format').onchange=exportInfo;
 function download(blob,name){const link=document.createElement('a'),url=URL.createObjectURL(blob);link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 $('still').onclick=()=>{if(!state.frames.length||state.exporting)return;stop();render();out.toBlob(blob=>{if(blob)download(blob,'interpolatitate-'+Date.now()+'.png')},'image/png')}
-function setLocked(on,kind="export"){state.exporting=on;if(on){stopAudition();endAlignmentDrag()}for(const el of document.querySelectorAll('.control input,.control select,.control button:not([data-tab]),header button,#scrub,#rewind')){if(el.id!=='cancelExport'&&el.id!=='cancelRecursion'&&el.id!=='cancelNeural'&&el.id!=='cancelAudition'&&el.id!=='cancelAutoAlignment'&&el.id!=='cancelProjectIO')el.disabled=on}if(!on)renderTimeline();$('cancelExport').style.display=on&&kind==='export'?'block':'none';$('cancelRecursion').style.display=on&&kind==='bake'?'block':'none';$('cancelNeural').style.display=on&&kind==='neural'?'block':'none';$('cancelAudition').style.display=on&&kind==='audition'?'block':'none';$('cancelAutoAlignment').style.display=on&&kind==='alignment'?'block':'none';$('cancelProjectIO').style.display=on&&kind==='project'?'block':'none';$('projectFile').disabled=on;refreshTransport();refreshFeedbackAvailability();refreshMaskAvailability();refreshAudition();refreshAlignment()}
+function setLocked(on,kind="export"){state.exporting=on;if(on){stopAudition();endAlignmentDrag()}for(const el of document.querySelectorAll('.control input,.control select,.control button:not([data-tab]),header button,#scrub,#rewind')){if(el.id!=='cancelExport'&&el.id!=='cancelRecursion'&&el.id!=='cancelNeural'&&el.id!=='cancelAudition'&&el.id!=='cancelAutoAlignment'&&el.id!=='cancelBatchAlignment'&&el.id!=='cancelProjectIO')el.disabled=on}if(!on)renderTimeline();$('cancelExport').style.display=on&&kind==='export'?'block':'none';$('cancelRecursion').style.display=on&&kind==='bake'?'block':'none';$('cancelNeural').style.display=on&&kind==='neural'?'block':'none';$('cancelAudition').style.display=on&&kind==='audition'?'block':'none';$('cancelAutoAlignment').style.display=on&&kind==='alignment'?'block':'none';$('cancelBatchAlignment').style.display=on&&kind==='batchAlignment'?'block':'none';$('cancelProjectIO').style.display=on&&kind==='project'?'block':'none';$('projectFile').disabled=on;refreshTransport();refreshFeedbackAvailability();refreshMaskAvailability();refreshAudition();refreshAlignment()}
 $('cancelExport').onclick=()=>{if(recording){recording.cancelled=true;recording.abort?.();status('Cancelling export…')}};
 $('renderVideo').onclick=async()=>{
  if(state.exporting||busy||state.frames.length<2||!formats.length||formatProbe)return;stop();const old=state.time,d=total(),fps=Number($('fps').value),res=Number($('resolution').value),mime=$('format').value,bitrate=Number($('bitrate').value);const offline=mime.startsWith('offline:');setLocked(true);const job={cancelled:false,offline,abort:null};recording=job;let stream,rec;
@@ -1562,7 +1584,7 @@ function refreshAlignment(force=false){
  movingSelect.value=current?String(current.id):'';
  if(alignment.referenceId!==null&&!alignmentReference())alignment.referenceId=null;
  referenceSelect.value=alignmentReference()?String(alignment.referenceId):'';
- syncAlignmentControls();
+ syncAlignmentControls();refreshBatchAlignment(force);
  if($('align').classList.contains('active')||force)drawAlignment();
 }
 function syncAlignmentControls(){
@@ -1613,6 +1635,19 @@ function changeAlignment(key,value){
  autoAlignmentStatus();alignment.draft=FrameAlignment.normalize({...alignment.draft,[key]:value});syncAlignmentControls();drawAlignment();
  alignmentStatus(alignmentDirty()?'Unapplied draft. Apply to update the keyframe and affected neural pairs.':'Draft matches the saved alignment.');
 }
+async function searchAlignmentPair(job,f,ref,referencePlacement,initial,fit,mode){
+  const iw=f.img.naturalWidth||f.img.width,ih=f.img.naturalHeight||f.img.height;
+  const scale=Math.min(1,224/Math.max(iw,ih)),sw=Math.max(1,Math.round(iw*scale)),sh=Math.max(1,Math.round(ih*scale));
+  if(sw<8||sh<8)throw Error('Moving image is too narrow for automatic alignment.');
+  const raw=makeCanvas(sw,sh),ctx=raw.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingQuality='high';ctx.drawImage(f.img,0,0,sw,sh);
+  const moving=ctx.getImageData(0,0,sw,sh).data;
+  const [w,h]=sizeFor(144),refCanvas=coverFrame(ref,w,h,undefined,referencePlacement),target=refCanvas.getContext('2d').getImageData(0,0,w,h).data;
+  const source={w:sw,h:sh,iw,ih,pixels:moving.buffer};
+  const reference={w,h,iw:ref.img.naturalWidth||ref.img.width,ih:ref.img.naturalHeight||ref.img.height,alignment:FrameAlignment.canonical(referencePlacement),pixels:target.buffer};
+  raw.width=raw.height=refCanvas.width=refCanvas.height=1;
+  if(!job.worker)startNeuralWorker(job,'auto-align-worker.js');
+  return neuralRequest(job,'align',{source,reference,fit,initial,mode},[moving.buffer,target.buffer]);
+}
 async function runAutoAlignment(){
  const f=alignmentFrame(),ref=alignmentReference();
  if(state.exporting||busy||!f||!ref||!window.Worker||!window.isSecureContext||alignment.autoJob)return;
@@ -1622,16 +1657,7 @@ async function runAutoAlignment(){
  const job={cancelled:false,serial:0,pending:null,worker:null,onProgress:autoAlignmentStatus};
  alignment.autoJob=job;setLocked(true,'alignment');autoAlignmentStatus('Preparing small registration previews…');
  try{
-  const iw=f.img.naturalWidth||f.img.width,ih=f.img.naturalHeight||f.img.height;
-  const scale=Math.min(1,224/Math.max(iw,ih)),sw=Math.max(1,Math.round(iw*scale)),sh=Math.max(1,Math.round(ih*scale));
-  if(sw<8||sh<8)throw Error('Moving image is too narrow for automatic alignment.');
-  const raw=makeCanvas(sw,sh),ctx=raw.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingQuality='high';ctx.drawImage(f.img,0,0,sw,sh);
-  const moving=ctx.getImageData(0,0,sw,sh).data;
-  const [w,h]=sizeFor(144),refCanvas=coverFrame(ref,w,h),target=refCanvas.getContext('2d').getImageData(0,0,w,h).data;
-  const source={w:sw,h:sh,iw,ih,pixels:moving.buffer};
-  const reference={w,h,iw:ref.img.naturalWidth||ref.img.width,ih:ref.img.naturalHeight||ref.img.height,alignment:ref.alignment||null,pixels:target.buffer};
-  startNeuralWorker(job,'auto-align-worker.js');
-  const result=await neuralRequest(job,'align',{source,reference,fit,initial,mode},[moving.buffer,target.buffer]);
+  const result=await searchAlignmentPair(job,f,ref,ref.alignment||null,initial,fit,mode);
   if(job.cancelled)throw Error('Cancelled');
   if(alignmentFrame()!==f||alignmentReference()!==ref||FrameAlignment.token(f)!==frameToken||FrameAlignment.token(ref)!==refToken||state.fit!==fit||state.aspect!==aspect||!FrameAlignment.same(initial,alignment.draft))throw Error('The images or placement changed; run the search again.');
   if(result.kind==='suggestion'){
@@ -1696,6 +1722,128 @@ alignCanvas.addEventListener('pointermove',e=>{
  syncAlignmentControls();drawAlignment();alignmentStatus(alignmentDirty()?'Unapplied draft. Apply when ready.':'Draft matches the saved placement.');
 });
 for(const type of ['pointerup','pointercancel','lostpointercapture'])alignCanvas.addEventListener(type,e=>{if(alignment.drag?.id===e.pointerId)endAlignmentDrag()});
+
+// Batch alignment planner UI. Completed results are metadata, not mutations.
+const batchAlignment={job:null,signature:null,entries:[],selected:new Set(),reviewId:null,anchorId:null,listKey:'',reviewKey:'',undo:null,previewMoving:null,previewReference:null};
+function batchSignature(){return BatchAlignment.signature(state.frames,state.fit,state.aspect)}
+function batchMessage(message){$('batchStatus').textContent=message}
+function clearBatchReview(){batchAlignment.entries=[];batchAlignment.selected=new Set();batchAlignment.signature=null;batchAlignment.reviewId=null;batchAlignment.reviewKey='';batchAlignment.previewMoving=null;batchAlignment.previewReference=null}
+function batchFrame(id){return state.frames.find(f=>f.id===id)}
+function batchEntry(){return batchAlignment.entries.find(e=>e.id===batchAlignment.reviewId)}
+function batchUndoValid(){return !!batchAlignment.undo?.length&&batchAlignment.undo.every(e=>batchFrame(e.id)?.alignRev===e.afterRev)}
+function batchLabel(e){return e.kind==='suggestion'?e.confidence+' match':e.kind==='already'?'already aligned':e.kind==='error'?'search error':'no reliable match'}
+function refreshBatchAlignment(force=false){
+ const locked=state.exporting||busy,available=!!window.Worker&&window.isSecureContext;
+ const key=JSON.stringify(state.frames.map(f=>[f.id,f.name])),anchor=$('batchAnchor');
+ if(key!==batchAlignment.listKey||force){
+  batchAlignment.listKey=key;anchor.replaceChildren();
+  if(!batchFrame(batchAlignment.anchorId))batchAlignment.anchorId=state.frames[state.selected]?.id??state.frames[0]?.id??null;
+  if(!state.frames.length){const o=document.createElement('option');o.value='';o.textContent='Import images first';anchor.append(o)}
+  for(const [i,f] of state.frames.entries()){const o=document.createElement('option');o.value=String(f.id);o.textContent=(i+1)+' · '+f.name;anchor.append(o)}
+ }
+ anchor.value=batchAlignment.anchorId===null?'':String(batchAlignment.anchorId);
+ if(!batchAlignment.job&&batchAlignment.signature&&batchAlignment.signature!==batchSignature()){clearBatchReview();batchMessage('Sequence placement or order changed. Scan again for fresh suggestions.')}
+ const canScan=!locked&&available&&state.frames.length>=2&&!!batchFrame(batchAlignment.anchorId);
+ $('scanBatchAlignment').disabled=!canScan;$('batchAnchor').disabled=$('batchStrategy').disabled=$('batchMode').disabled=!canScan;
+ $('cancelBatchAlignment').disabled=!batchAlignment.job||batchAlignment.job.cancelled;
+ $('batchReviewPanel').hidden=!batchAlignment.entries.length;
+ $('undoBatchAlignment').disabled=locked||!batchUndoValid();
+ if(!available&&!batchAlignment.job)batchMessage('Batch alignment needs HTTPS and background worker support.');
+ if(!batchAlignment.entries.length)return;
+ const sorted=[...batchAlignment.entries].sort((a,b)=>state.frames.indexOf(batchFrame(a.id))-state.frames.indexOf(batchFrame(b.id)));
+ if(!batchEntry())batchAlignment.reviewId=(sorted.find(e=>e.kind==='suggestion')||sorted[0]).id;
+ const reviewKey=JSON.stringify(sorted.map(e=>[e.id,batchLabel(e),batchAlignment.selected.has(e.id)]));
+ if(reviewKey!==batchAlignment.reviewKey||force){
+  batchAlignment.reviewKey=reviewKey;const select=$('batchReview');select.replaceChildren();
+  for(const e of sorted){const o=document.createElement('option');o.value=String(e.id);const f=batchFrame(e.id);o.textContent=(batchAlignment.selected.has(e.id)?'✓ ':'')+(state.frames.indexOf(f)+1)+' · '+f.name+' · '+batchLabel(e);select.append(o)}
+ }
+ $('batchReview').value=String(batchAlignment.reviewId);
+ for(const id of ['batchReview','batchView','batchStrong','batchNone','discardBatchAlignment'])$(id).disabled=locked;
+ const e=batchEntry(),count=BatchAlignment.approved(batchAlignment.entries,batchAlignment.selected).length;
+ $('batchInclude').checked=batchAlignment.selected.has(e.id);$('batchInclude').disabled=locked||!BatchAlignment.allowed(e,batchAlignment.selected);
+ $('applyBatchAlignment').disabled=locked||count===0;
+ $('applyBatchAlignment').textContent='Apply '+count+' selected suggestion'+(count===1?'':'s');
+ const ref=batchFrame(e.refId),scores=Number.isFinite(e.beforeScore)&&Number.isFinite(e.afterScore)?' · score '+(e.beforeScore<=-2?'no overlap':e.beforeScore.toFixed(2))+' → '+e.afterScore.toFixed(2):'';
+ const overlap=Number.isFinite(e.overlap)?' · '+Math.round(e.overlap*100)+'% real overlap':'';
+ const dep=e.dependency!==null?(e.kind==='suggestion'?' · requires '+(batchFrame(e.dependency)?.name||'previous suggestion')+(batchAlignment.selected.has(e.dependency)?' (selected)':' (select it first)'):' · compared with a proposed reference; no edit') :'';
+ $('batchDetail').textContent='Reference: '+(ref?.name||'—')+' · '+batchLabel(e)+scores+overlap+dep+(e.reason?' · '+e.reason:'');
+ if($('align').classList.contains('active')||force)drawBatchAlignment();
+}
+function drawBatchAlignment(){
+ const e=batchEntry();if(!e)return;
+ const f=batchFrame(e.id),ref=batchFrame(e.refId);if(!f||!ref)return;
+ const [w,h]=sizeFor(288),c=$('batchCanvas');if(c.width!==w)c.width=w;if(c.height!==h)c.height=h;
+ const view=$('batchView').value,reference=coverFrame(ref,w,h,batchAlignment.previewReference||=makeCanvas(w,h),e.referencePlacement),placement=view==='before'||e.kind!=='suggestion'?e.before:e.transform;
+ const moving=coverFrame(f,w,h,batchAlignment.previewMoving||=makeCanvas(w,h),placement),ctx=c.getContext('2d');
+ ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#090810';ctx.fillRect(0,0,w,h);
+ if(view==='moving')ctx.drawImage(moving,0,0);
+ else{ctx.drawImage(reference,0,0);if(view!=='reference'){if(view==='difference')ctx.globalCompositeOperation='difference';else ctx.globalAlpha=.5;ctx.drawImage(moving,0,0)}}
+ ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+}
+async function scanBatchAlignment(){
+ if(state.exporting||busy||batchAlignment.job||!window.Worker||!window.isSecureContext||state.frames.length<2||!batchFrame(batchAlignment.anchorId))return;
+ if(batchAlignment.entries.length&&!confirm('Discard the previous batch suggestions and scan again?'))return;
+ const frames=state.frames.slice(),signature=batchSignature(),strategy=$('batchStrategy').value,mode=$('batchMode').value,fit=state.fit,steps=BatchAlignment.plan(frames,batchAlignment.anchorId,strategy);
+ stop();endAlignmentDrag();clearBatchReview();batchAlignment.signature=signature;
+ const job={cancelled:false,serial:0,pending:null,worker:null,onProgress:message=>batchMessage('Pair '+(batchAlignment.entries.length+1)+' / '+steps.length+' · '+message)};
+ batchAlignment.job=job;setLocked(true,'batchAlignment');
+ const found=new Map();let stale=false,error=null;
+ try{
+  for(const [i,step] of steps.entries()){
+   if(job.cancelled)break;if(batchSignature()!==signature){stale=true;break}
+   const f=batchFrame(step.id),ref=batchFrame(step.refId),prior=found.get(step.refId),dependency=strategy==='chain'&&prior?.kind==='suggestion'?prior.id:null;
+   const placement=dependency!==null?prior.transform:FrameAlignment.canonical(ref.alignment),initial=FrameAlignment.normalize(f.alignment);
+   batchMessage('Scanning '+(i+1)+' / '+steps.length+' · '+f.name+' against '+ref.name+'…');
+   let raw;
+   try{raw=await searchAlignmentPair(job,f,ref,placement,initial,fit,mode)}
+   catch(e){if(job.cancelled)break;raw={kind:'error',reason:e.message||String(e)};stopNeuralWorker(job,'Pair search failed');job.worker=null}
+   if(job.cancelled)break;if(batchSignature()!==signature){stale=true;break}
+   let entry;try{entry=BatchAlignment.result(step,f,ref,placement,dependency,raw)}catch(e){entry=BatchAlignment.result(step,f,ref,placement,dependency,{kind:'error',reason:e.message})}
+   found.set(entry.id,entry);batchAlignment.entries.push(entry);await yieldUI();
+  }
+ }catch(e){error=e.message||String(e)}
+ finally{
+  stopNeuralWorker(job,'Batch search finished');batchAlignment.job=null;
+  if(stale||batchSignature()!==signature){clearBatchReview();batchMessage('Sequence changed. Batch suggestions discarded; scan again.')}
+  else{
+   batchAlignment.selected=BatchAlignment.strongOnly(batchAlignment.entries);
+   const proposed=batchAlignment.entries.filter(e=>e.kind==='suggestion').length,failed=batchAlignment.entries.filter(e=>e.kind==='error').length;
+   batchMessage((job.cancelled?'Search cancelled. ':error?'Search stopped: '+error+'. ':'Scan complete. ')+batchAlignment.entries.length+' / '+steps.length+' checked · '+proposed+' suggestions · '+batchAlignment.selected.size+' strong selections'+(failed?' · '+failed+' search error(s)':'')+'. '+(strategy==='chain'?'Neighbor chain':'Fixed anchor')+' from '+(frames.find(f=>f.id===batchAlignment.anchorId)?.name||'anchor')+'. Nothing applied. Review completed results.');
+  }
+  setLocked(false);refreshBatchAlignment(true);
+ }
+}
+function commitBatchEdits(changes,undoing=false){
+ if(state.exporting||busy||!changes.length)return false;
+ if(alignmentDirty()&&!confirm('Discard the unapplied single-image alignment draft?'))return false;
+ // Precompute thumbs before mutating any frame, so a failed draw cannot half-apply.
+ let prepared;try{
+  prepared=changes.map(change=>{
+   const f=batchFrame(change.id);if(!f)throw Error('Keyframe no longer exists.');
+   const before=FrameAlignment.canonical(f.alignment),after=FrameAlignment.canonical(change.transform);
+   return {f,before,after,thumb:coverFrame(f,...sizeFor(128),undefined,after).toDataURL('image/jpeg',.75)};
+  });
+ }catch(e){batchMessage('Could not prepare batch: '+e.message+'. Nothing applied.');return false}
+ stop();endAlignmentDrag();let pruned=0;const undo=[];
+ for(const {f,before,after,thumb} of prepared){f.alignment=after?Object.freeze(after):null;f.alignRev=++alignment.serial;f.thumb=thumb;pruned+=FrameAlignment.prune(neuralState.clips,f.id);undo.push({id:f.id,before,afterRev:f.alignRev})}
+ batchAlignment.undo=undoing?null:undo;alignment.undo=null;clearBatchReview();neuralState.draw=null;invalidate();
+ loadAlignmentFrame(alignmentFrame()?.id??state.frames[state.selected]?.id);renderTimeline();jump(state.time);refreshAlignment(true);
+ const message=(undoing?'Restored ':'Applied ')+prepared.length+' keyframe placement(s). '+pruned+' affected neural pair(s) cleared; independent pairs kept.';
+ batchMessage(message);status(message);return true;
+}
+function batchConfigChanged(){if(batchAlignment.entries.length)batchMessage('These results use the previous scan settings. Scan again to use the new anchor or search strategy.');refreshBatchAlignment()}
+$('batchAnchor').onchange=e=>{if(state.exporting||busy)return;batchAlignment.anchorId=Number(e.target.value);batchConfigChanged()};
+$('batchStrategy').onchange=$('batchMode').onchange=batchConfigChanged;
+$('scanBatchAlignment').onclick=scanBatchAlignment;
+$('cancelBatchAlignment').onclick=()=>{const job=batchAlignment.job;if(job){job.cancelled=true;stopNeuralWorker(job);$('cancelBatchAlignment').disabled=true;batchMessage('Cancelling batch search…')}};
+$('batchReview').onchange=e=>{batchAlignment.reviewId=Number(e.target.value);refreshBatchAlignment(true)};
+$('batchView').onchange=drawBatchAlignment;
+$('batchInclude').onchange=e=>{if(!state.exporting&&!busy){batchAlignment.selected=BatchAlignment.toggle(batchAlignment.entries,batchAlignment.selected,batchAlignment.reviewId,e.target.checked);refreshBatchAlignment(true)}};
+$('batchStrong').onclick=()=>{if(!state.exporting&&!busy){batchAlignment.selected=BatchAlignment.strongOnly(batchAlignment.entries);refreshBatchAlignment(true)}};
+$('batchNone').onclick=()=>{if(!state.exporting&&!busy){batchAlignment.selected.clear();refreshBatchAlignment(true)}};
+$('applyBatchAlignment').onclick=()=>{if(batchAlignment.signature!==batchSignature()){refreshBatchAlignment(true);return}commitBatchEdits(BatchAlignment.approved(batchAlignment.entries,batchAlignment.selected))};
+$('discardBatchAlignment').onclick=()=>{if(!state.exporting&&!busy){clearBatchReview();batchMessage('Batch suggestions discarded. All image placements kept.');refreshBatchAlignment(true)}};
+$('undoBatchAlignment').onclick=()=>{if(batchUndoValid())commitBatchEdits(batchAlignment.undo.map(e=>({id:e.id,transform:e.before})),true)};
 
 // Portable projects. Only committed visual state is serialized. A prepared file
 // is an immutable snapshot, and opening validates/stages all assets before commit.

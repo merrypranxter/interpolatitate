@@ -1,7 +1,7 @@
 // UI-controller test with real Canvas2D pixels and a small DOM fixture.
 const assert=require('node:assert/strict'),fs=require('node:fs'),{createCanvas}=require('@napi-rs/canvas'),FrameAlignment=require('./frame-alignment.js');
 const html=fs.readFileSync('index.html','utf8'),js=html.match(/<script>([\s\S]*)<\/script>/)[1];
-const source=js.slice(js.indexOf('function cover('),js.indexOf('function gray('))+js.slice(js.indexOf('function pairKey('),js.indexOf('function getFlows('))+js.slice(js.indexOf('const alignment={'),js.indexOf('// Portable projects.',js.indexOf('const alignment={')));
+const source=js.slice(js.indexOf('function cover('),js.indexOf('function gray('))+js.slice(js.indexOf('function pairKey('),js.indexOf('function getFlows('))+js.slice(js.indexOf('const alignment={'),js.indexOf('// Batch alignment planner UI.',js.indexOf('const alignment={')));
 class Element{
  constructor(value=''){this.value=value;this.textContent='';this.children=[];this.disabled=false;this.classList={contains:()=>true}}
  replaceChildren(){this.children=[];this.value=''}append(o){this.children.push(o);if(this.children.length===1)this.value=o.value}
@@ -14,7 +14,7 @@ function solid(color){const c=createCanvas(96,96),ctx=c.getContext('2d');ctx.fil
 const state={frames:[{id:1,name:'first',img:solid('red')},{id:2,name:'second',img:solid('blue')},{id:3,name:'third',img:solid('green')}],selected:0,aspect:1,fit:'cover',exporting:false};
 let statusText='',invalidations=0,rendered=0,tab='sequence';
 const neuralState={clips:new Map(),draw:{},active:true};
-const context={window:{Worker:true,isSecureContext:true},FrameAlignment,state,neuralState,busy:false,$:id=>el[id],makeCanvas:createCanvas,sizeFor:n=>[n,n],document:{createElement:()=>new Element(),querySelector:()=>({click(){tab='align'}})},status:m=>statusText=m,stop:()=>{},invalidate:()=>invalidations++,renderTimeline:()=>rendered++,jump:()=>{},startOf:i=>i*2,confirm:()=>true};
+const context={refreshBatchAlignment:()=>{},window:{Worker:true,isSecureContext:true},FrameAlignment,state,neuralState,busy:false,$:id=>el[id],makeCanvas:createCanvas,sizeFor:n=>[n,n],document:{createElement:()=>new Element(),querySelector:()=>({click(){tab='align'}})},status:m=>statusText=m,stop:()=>{},invalidate:()=>invalidations++,renderTimeline:()=>rendered++,jump:()=>{},startOf:i=>i*2,confirm:()=>true};
 const ui=new Function(...Object.keys(context),source+';return {alignment,refreshAlignment,selectAlignmentFrame,changeAlignment,commitAlignment,pairKey,coverFrame,drawAlignment}')(...Object.values(context));
 ui.refreshAlignment(true);assert.equal(el.alignFrame.value,'1');assert.equal(el.alignReference.value,'2');
 const beforeKey=ui.pairKey(state.frames[0],state.frames[1]),unaffected=ui.pairKey(state.frames[1],state.frames[2]);neuralState.clips.set(beforeKey+'|rife49','affected');neuralState.clips.set(unaffected+'|rife49','kept');
