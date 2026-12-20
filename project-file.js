@@ -54,14 +54,21 @@ async function pngHeader(blob,w,h){
 async function encode(manifest,images,paint,clips){
  const m=validate(manifest);
  if(images.length!==m.frames.length||clips.length!==m.clips.length||paint.byteLength!==PAINT)fail('Missing project assets.');
- for(let i=0;i<images.length;i++){if(images[i].size!==m.frames[i].bytes)fail('Image length mismatch.');await pngHeader(images[i],m.frames[i].w,m.frames[i].h)}
  for(let i=0;i<clips.length;i++)if(!Array.isArray(clips[i])||clips[i].length!==m.neural.samples||clips[i].some(b=>b.byteLength!==m.clips[i].w*m.clips[i].h*3))fail('Incomplete neural samples.');
+ return packBlobs(m,images,new Blob([paint]),clips.map(parts=>new Blob(parts)));
+}
+async function packBlobs(manifest,images,paint,clips){
+ const m=validate(manifest);
+ if(images.length!==m.frames.length||clips.length!==m.clips.length||paint.size!==PAINT)fail('Missing project assets.');
+ for(let i=0;i<images.length;i++){if(images[i].size!==m.frames[i].bytes)fail('Image length mismatch.');await pngHeader(images[i],m.frames[i].w,m.frames[i].h)}
+ for(let i=0;i<clips.length;i++)if(clips[i].size!==m.clips[i].bytes)fail('Incomplete neural samples.');
  // Internal derived sizes are not serialized.
  const {payloadBytes,pixels,cacheBytes,...clean}=m,meta=new TextEncoder().encode(JSON.stringify(clean)),prefix=new Uint8Array(HEADER);
  if(!meta.length||meta.length>MAX_MANIFEST||HEADER+meta.length+payloadBytes>MAX_BYTES)fail('Project exceeds file size limit.');
  prefix.set(new TextEncoder().encode(MAGIC));new DataView(prefix.buffer).setUint32(8,meta.length,true);
- return new Blob([prefix,meta,...images,paint,...clips.flat()],{type:'application/octet-stream'});
+ return new Blob([prefix,meta,...images,paint,...clips],{type:'application/octet-stream'});
 }
+
 async function open(file){
  if(!file||file.size<HEADER||file.size>MAX_BYTES)fail('Invalid project size (maximum 192 MiB).');
  const b=new Uint8Array(await file.slice(0,HEADER).arrayBuffer());
@@ -74,6 +81,6 @@ async function open(file){
  const paint=take(PAINT),clips=m.clips.map(c=>take(c.bytes));
  return {manifest:m,images,paint,clips};
 }
-const api={MAGIC,PAINT,MAX_BYTES,MAX_PIXELS,MAX_CACHE,MAX_FRAMES,validate,encode,open,pngHeader,shapes};
+const api={MAGIC,PAINT,MAX_BYTES,MAX_PIXELS,MAX_CACHE,MAX_FRAMES,validate,encode,packBlobs,open,pngHeader,shapes};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ProjectFile=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

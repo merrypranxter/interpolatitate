@@ -24,6 +24,7 @@
 .align-viewport{position:relative;background:#090810;border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;justify-content:center;align-items:center;margin:10px 0}
 .align-viewport canvas{display:block;max-width:100%;width:auto;height:auto;max-height:440px;object-fit:contain;touch-action:none;cursor:grab}
 .align-viewport canvas:active{cursor:grabbing}
+#recoveryActions[hidden]{display:none}
 .align-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 </style>
 </head>
@@ -44,6 +45,14 @@
 <div id="projectReady" hidden><button id="downloadProject" class="primary full">Download prepared project (.interp)</button><button id="discardProjectFile" class="full" style="margin-top:6px">Discard prepared snapshot</button></div>
 <button id="cancelProjectIO" class="full" style="display:none">Cancel project operation</button>
 <p id="projectStatus" class="hint" role="status">Save images, settings, painted clocks and alignments in one local file.</p>
+<div class="group" id="recoveryPanel">
+<div class="group-title">Crash recovery</div>
+<label class="check"><input id="recoveryEnabled" type="checkbox" checked> Automatically checkpoint to this browser</label>
+<p class="hint" id="recoveryStatus" role="status">Checking local recovery storage…</p>
+<button id="recoveryNow" class="full" disabled>Checkpoint now</button>
+<div id="recoveryActions" class="split" hidden><button id="restoreRecovery" class="primary">Restore checkpoint</button><button id="discardRecovery">Discard checkpoint</button></div>
+<p class="hint">Local browser storage can be cleared or evicted. Download a project file for permanent safekeeping.</p>
+</div>
 <div id="drop" class="drop" role="button" tabindex="0">Drop pictures or tap to import</div>
 <div class="timeline" id="timeline"></div>
 <div class="hint">Tap a keyframe to jump to it. Reorder with the arrows or drag on desktop.</div>
@@ -203,6 +212,7 @@
 <script src="neural-audition.js"></script>
 <script src="frame-alignment.js"></script>
 <script src="project-file.js"></script>
+<script src="recovery-store.js"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), canvas=$('canvas'), clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
@@ -762,7 +772,7 @@ let uid=0;
 function addImage(img,name){const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;const scale=Math.min(1,1600/Math.max(iw,ih));if(scale<1){const reduced=makeCanvas(Math.round(iw*scale),Math.round(ih*scale));reduced.getContext('2d').drawImage(img,0,0,reduced.width,reduced.height);img=reduced}const thumb=cover(img,128,96).toDataURL('image/jpeg',.75);state.frames.push({id:++uid,img,name,thumb,duration:2})}
 function decode(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};img.onerror=()=>{URL.revokeObjectURL(url);reject(Error(file.name+' could not be decoded'))};img.src=url})}
 async function addFiles(files){if(state.exporting||busy)return;stop();busy=true;let failed=0,old=state.frames.length;status('Importing images…');for(const f of files){if(!f.type.startsWith('image/'))continue;try{let img=await decode(f);addImage(img,f.name)}catch(e){failed++;console.warn(e)}}busy=false;invalidate();select(old);status('Imported '+(state.frames.length-old)+' image(s).'+(failed?' '+failed+' could not be decoded.':''));$('files').value=''}
-function resetProject(){stop();clearPreparedProject();recursionUndo=null;clearPaint(false);clearNeuralCache();state.frames=[];state.selected=0;state.time=0;invalidate();renderTimeline();render();status('New project.')}
+function resetProject(){stop();recoveryProjectChanged();clearPreparedProject();recursionUndo=null;clearPaint(false);clearNeuralCache();state.frames=[];state.selected=0;state.time=0;invalidate();renderTimeline();render();status('New project.')}
 function demoImage(i){const c=makeCanvas(820,820),ctx=c.getContext('2d');let grad=ctx.createRadialGradient(410,410,0,410,410,580);grad.addColorStop(0,['#893cba','#ef3f96','#006477'][i]);grad.addColorStop(1,'#061020');ctx.fillStyle=grad;ctx.fillRect(0,0,820,820);ctx.translate(410,410);ctx.rotate(i*.38);
  for(let q=0;q<12;q++){ctx.save();ctx.rotate(q*Math.PI/6+i*.6);ctx.beginPath();for(let j=0;j<=220;j++){let u=j/220,a=u*Math.PI*2;let x=(115+68*Math.sin(a*(i+2)+q*.7))*Math.cos(a)+180,y=(110+54*Math.cos(a*(i+3)))*Math.sin(a);if(j===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.closePath();const g=ctx.createLinearGradient(-90,-170,280,200);g.addColorStop(0,['#ff68e6','#daff37','#a3ffe1'][i]);g.addColorStop(.55,['#75fbff','#eb5fff','#ff9b4a'][i]);g.addColorStop(1,'#31145c');ctx.fillStyle=g;ctx.globalAlpha=.38;ctx.fill();ctx.globalAlpha=.95;ctx.strokeStyle=['#eabeff','#7dffed','#fbd3af'][i];ctx.lineWidth=2;ctx.stroke();ctx.restore()}
  ctx.globalCompositeOperation='screen';for(let j=0;j<24;j++){ctx.beginPath();ctx.ellipse(0,0,35+j*10,125+j*4,j*.36+i*.7,0,Math.PI*2);ctx.strokeStyle='hsla('+((j*21+i*110)%360)+',100%,64%,.37)';ctx.lineWidth=1.2;ctx.stroke()}return c}
@@ -774,7 +784,7 @@ $('allDuration').onclick=()=>{if(state.exporting)return;const d=state.frames[sta
 $('reverse').onclick=()=>{if(!state.exporting){state.frames.reverse();select(0)}}
 for(const k of ['cycle','curve','aspect','fit'])$(k).onchange=e=>{if(state.exporting)return;stop();state[k]=k==='aspect'?Number(e.target.value):e.target.value;if(k==='aspect'||k==='fit'){invalidate();resize();autoAlignmentStatus()}jump(state.time);if(k==='aspect')refreshExportFormats();refreshAudition();refreshAlignment(true)}
 $('scrub').oninput=e=>{if(!state.exporting){stop();jump(Number(e.target.value)*total())}};$('rewind').onclick=()=>{if(!state.exporting){stop();jump(0)}};
-$('play').onclick=()=>{if(state.frames.length<2||state.exporting)return;if(state.playing)stop();else{stopAudition();if(state.time>=total())jump(0);state.playing=true;lastTime=performance.now();refreshTransport()}};
+$('play').onclick=()=>{if(state.frames.length<2||state.exporting)return;if(state.playing)stop();else{stopAudition();if(state.time>=total())jump(0);checkpointBeforePlayback();state.playing=true;lastTime=performance.now();refreshTransport()}};
 function tick(now){if(state.playing&&!state.exporting){const dt=Math.min(.15,(now-lastTime)/1000);lastTime=now;let t=state.time+dt,d=total();if(t>=d){if(state.cycle==='once'){state.time=d;stop()}else state.time=t%d}else state.time=t;render();refreshTransport()}requestAnimationFrame(tick)}
 function makeSlider(key,host){const [name,min,max,step]=defs[key],div=document.createElement('div');div.className='field';const label=document.createElement('label');label.htmlFor=key;label.textContent=name;const o=document.createElement('output');o.id=key+'Val';label.append(o);const input=document.createElement('input');input.type='range';input.id=key;input.min=min;input.max=max;input.step=step;input.value=state.settings[key];input.oninput=()=>{if(state.exporting)return;state.settings[key]=Number(input.value);o.textContent=state.settings[key].toFixed(step===1?0:2);render()};div.append(label,input);host.append(div)}
 const basicMorph=['strength','blend','curl'],algorithmKeys={rankControls:['rankLocality'],plateControls:['plateDensity','plateSpin'],fourierControls:['frequencyMix','frequencyDetail']},morph=[...basicMorph,...Object.values(algorithmKeys).flat()],abuse=['chaos','stretch','drift','blocks','chromatic','spectral','seed'];for(const k of basicMorph)makeSlider(k,$('morphSliders'));for(const [host,keys] of Object.entries(algorithmKeys))for(const k of keys)makeSlider(k,$(host));for(const k of abuse)makeSlider(k,$('abuseSliders'));
@@ -1721,9 +1731,9 @@ function imagePNG(img){
   catch(e){c.width=c.height=1;reject(e)}
  });
 }
-function saveProjectClips(){
+function saveProjectClips(includeCache=$('projectCache').checked){
  const plan=neuralPlan(),descriptors=[],samples=[];
- if(!$('projectCache').checked||plan.error)return {descriptors,samples};
+ if(!includeCache||plan.error)return {descriptors,samples};
  for(const {a,b} of plan.pairs){
   const found=findNeuralClip(a,b,plan);if(!found)continue;
   const clip=found.clip,from=state.frames.indexOf(found.reverse?b:a),to=state.frames.indexOf(found.reverse?a:b);
@@ -1796,7 +1806,7 @@ async function stageProject(file,job){
 function applyProject(staged){
  const {m,frames,clips,paint}=staged;
  // Nothing above this point has mutated the current project.
- clearPreparedProject();clearNeuralCache();recursionUndo=null;resetAuditionBuffers();audition.plan=null;audition.listKey='';
+ recoveryProjectChanged();clearPreparedProject();clearNeuralCache();recursionUndo=null;resetAuditionBuffers();audition.plan=null;audition.listKey='';
  alignment.undo=null;alignment.frameId=null;alignment.referenceId=null;alignment.listKey='';alignment.referenceKey='';alignment.moving=null;alignment.reference=null;
  uid+=frames.length;state.frames=frames;state.selected=m.selected;state.time=m.time;state.playing=false;
  for(const k of ['cycle','curve','aspect','fit','settings','mask','feedback'])state[k]=m[k];
@@ -1815,15 +1825,16 @@ function applyProject(staged){
 async function openProjectFile(file){
  if(!file||state.exporting||busy||projectIO.job)return;
  if(state.frames.length&&!confirm('Replace the current sequence after the project has opened successfully? Save current work first if needed.'))return;
- const job={cancelled:false};projectIO.job=job;stop();setLocked(true,'project');let committed=false;
+ const job={cancelled:false};projectIO.job=job;stop();setLocked(true,'project');let committed=false,opened=false;
  try{
   projectMessage('Checking project file…');const staged=await stageProject(file,job);checkProjectJob(job);
   // Commit starts only after every PNG, setting and neural buffer has been validated.
-  committed=true;applyProject(staged);
+  committed=true;applyProject(staged);opened=true;
   const cache=staged.clips.size,requested=staged.m.neural.active;
   projectMessage('Opened '+staged.frames.length+' images · '+cache+' neural pairs restored.'+(requested&&!neuralState.active?' Generate remaining neural pairs to enable playback.':'')+(cache?' Re-prepare motion maps if needed.':''));
  }catch(e){projectMessage(job.cancelled?'Opening cancelled. Current project kept.':committed?'Project data loaded, but preview setup failed: '+e.message:'Could not open project: '+e.message+' Current project kept.')}
  finally{projectIO.job=null;setLocked(false);refreshProjectUI()}
+ return opened;
 }
 $('saveProject').onclick=prepareProject;
 $('openProject').onclick=()=>{if(!state.exporting&&!busy)$('projectFile').click()};
@@ -1832,7 +1843,167 @@ $('downloadProject').onclick=()=>{const saved=projectIO.prepared;if(saved&&!stat
 $('discardProjectFile').onclick=()=>{if(!state.exporting&&!busy){clearPreparedProject();refreshProjectUI();projectMessage('Prepared snapshot discarded. Current sequence kept.')}};
 $('cancelProjectIO').onclick=()=>{if(projectIO.job){projectIO.job.cancelled=true;$('cancelProjectIO').disabled=true;projectMessage('Cancelling project operation…')}};
 
+// Local crash recovery. Snapshots are captured synchronously, then immutable images
+// and packed neural buffers are stored asynchronously. Rendering never waits for IDB.
+const recovery={store:null,ready:false,enabled:true,latest:null,pending:false,task:null,epoch:0,saved:null,observed:null,changedAt:0,dirtyAt:0,retryAt:0,retrySig:null,skipCacheSignature:null,imageIds:new WeakMap(),clipIds:new WeakMap(),identity:new WeakMap(),paintEntry:null};
+const recoveryID=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);
+function recoveryMessage(message){$('recoveryStatus').textContent=message}
+function recoveryLabel(record){const frames=record?.manifest?.frames,clips=record?.manifest?.clips;if(!Array.isArray(frames)||!Array.isArray(clips))return 'Unreadable checkpoint';return frames.length+' image'+(frames.length===1?'':'s')+' · '+clips.length+' neural pair(s) · '+new Date(record.at).toLocaleString()}
+function recoveryCanRun(){return recovery.ready&&!recovery.pending&&!recovery.task&&!state.exporting&&!busy&&!state.playing&&!paintStroke&&!alignment.drag&&state.frames.length>0}
+function refreshRecoveryUI(){
+ const locked=!!recovery.task||state.exporting||busy;
+ $('recoveryEnabled').checked=recovery.enabled;$('recoveryEnabled').disabled=!recovery.ready||state.exporting||busy;
+ $('recoveryNow').disabled=!recoveryCanRun();
+ $('recoveryActions').hidden=!recovery.latest;$('restoreRecovery').disabled=$('discardRecovery').disabled=locked||!recovery.latest;
+}
+function recoveryProjectChanged(){recovery.epoch++;recovery.saved=null;recovery.observed=null;recovery.dirtyAt=0;recovery.retryAt=0}
+function recoveryPreference(on){
+ recovery.enabled=on;try{localStorage.setItem('interpolatitate-recovery-enabled',on?'1':'0')}catch{}
+}
+function recoveryIdentity(obj){let id=recovery.identity.get(obj);if(!id){id=recoveryID();recovery.identity.set(obj,id)}return id}
+function recoveryCapture(){
+ const {descriptors,samples}=saveProjectClips(true);
+ const frames=state.frames.map(f=>({source:f.img,name:f.name,w:f.img.naturalWidth||f.img.width,h:f.img.naturalHeight||f.img.height,duration:f.duration,generated:!!f.generated,alignment:FrameAlignment.canonical(f.alignment)}));
+ const manifest={version:1,frames:[],settings:{...state.settings},feedback:{...state.feedback},mask:{...state.mask},neural:projectNeuralSettings(),controls:projectControls(),aspect:state.aspect,fit:state.fit,cycle:state.cycle,curve:state.curve,selected:state.selected,time:state.time,paintBytes:ProjectFile.PAINT,clips:descriptors};
+ const cacheSignature=JSON.stringify(samples.map(recoveryIdentity));
+ const signature=JSON.stringify([manifest,frames.map(({source,...f})=>[recoveryIdentity(source),f]),cacheSignature,paintVersion]);
+ return {manifest,frames,samples,signature,cacheSignature,paintVersion};
+}
+function recoveryCheck(task){if(task.epoch!==recovery.epoch||task.write&&(state.exporting||busy||state.playing&&!task.allowPlayback))throw Object.assign(Error('Project changed or became busy while preparing recovery.'),{name:'RecoveryObsolete'})}
+async function recoveryBuild(captured,task,force=false){
+ const {manifest,frames,samples}=captured,previous=RecoveryStore.assetsOf(recovery.latest),additions=new Map(),imageIds=[],clipIds=[];
+ const imageEntries=new Map(),clipEntries=new Map(),frameMeta=[];
+ const pixels=frames.reduce((n,f)=>n+f.w*f.h,0);
+ if(frames.length>ProjectFile.MAX_FRAMES||pixels>ProjectFile.MAX_PIXELS)throw Error('Sequence exceeds recovery limits. Split into smaller projects.');
+ // The paint mask is captured now, before yielding for PNG encoding.
+ let paintEntry=recovery.paintEntry;
+ if(!paintEntry||paintEntry.version!==captured.paintVersion||!previous.has(paintEntry.id)){
+  paintEntry={id:recoveryID(),version:captured.paintVersion};
+  additions.set(paintEntry.id,new Blob([paintCanvas.getContext('2d').getImageData(0,0,256,256).data]));
+ }
+ let baseBytes=ProjectFile.PAINT;
+ for(const [i,f] of frames.entries()){
+  recoveryCheck(task);let entry=imageEntries.get(f.source)||recovery.imageIds.get(f.source);
+  if(!entry||!previous.has(entry.id)&&!additions.has(entry.id)){
+   recoveryMessage('Checkpointing image '+(i+1)+' / '+frames.length+'…');
+   const blob=await imagePNG(f.source);recoveryCheck(task);await ProjectFile.pngHeader(blob,f.w,f.h);
+   entry={id:recoveryID(),bytes:blob.size};additions.set(entry.id,blob);
+  }
+  imageEntries.set(f.source,entry);imageIds.push(entry.id);baseBytes+=entry.bytes;
+  const {source,...meta}=f;frameMeta.push({...meta,bytes:entry.bytes});
+  if(baseBytes>ProjectFile.MAX_BYTES)throw Error('Images exceed the local project size limit.');
+ }
+ const cacheBytes=manifest.clips.reduce((n,d)=>n+d.bytes,0),canInclude=cacheBytes+baseBytes+1024*1024<=ProjectFile.MAX_BYTES&&(force||recovery.skipCacheSignature!==captured.cacheSignature);
+ if(canInclude)for(const [i,parts] of samples.entries()){
+  let entry=recovery.clipIds.get(parts);
+  if(!entry||!previous.has(entry.id)){
+   const blob=new Blob(parts);if(blob.size!==manifest.clips[i].bytes)throw Error('Incomplete generated frames.');
+   entry={id:recoveryID(),bytes:blob.size};additions.set(entry.id,blob);
+  }
+  clipEntries.set(parts,entry);clipIds.push(entry.id);
+ }
+ const record={revision:recoveryID(),at:Date.now(),manifest:{...manifest,frames:frameMeta,clips:canInclude?manifest.clips:[]},imageIds,paintId:paintEntry.id,clipIds};
+ ProjectFile.validate(record.manifest);
+ return {record,additions,imageEntries,clipEntries,paintEntry,omitted:!canInclude&&samples.length>0};
+}
+async function recoveryWrite(captured,force=false,allowPlayback=false){
+ if(!recoveryCanRun())return;
+ const task={epoch:recovery.epoch,write:true,allowPlayback};recovery.task=task;refreshRecoveryUI();
+ try{
+  recoveryMessage('Preparing local recovery checkpoint…');
+  const built=await recoveryBuild(captured,task,force);recoveryCheck(task);
+  const expected=recovery.latest?.revision??null;
+  try{await recovery.store.commit(expected,built.record,built.additions)}
+  catch(e){
+   // Quota failure aborts the entire transaction; retry once without bulky RIFE
+   // arrays while retaining the source images and every editing control.
+   if(e.name!=='QuotaExceededError'||!built.record.clipIds.length)throw e;
+   recoveryCheck(task);for(const id of built.record.clipIds)built.additions.delete(id);
+   built.record={...built.record,manifest:{...built.record.manifest,clips:[]},clipIds:[]};built.omitted=true;
+   await recovery.store.commit(expected,built.record,built.additions);
+  }
+  recovery.latest=built.record;
+  for(const [img,entry] of built.imageEntries)recovery.imageIds.set(img,entry);
+  if(!built.omitted)for(const [parts,entry] of built.clipEntries)recovery.clipIds.set(parts,entry);
+  recovery.paintEntry=built.paintEntry;recovery.skipCacheSignature=built.omitted?captured.cacheSignature:null;
+  recovery.saved=task.epoch===recovery.epoch?captured.signature:null;recovery.dirtyAt=0;recovery.retryAt=0;
+  recoveryMessage('Checkpoint saved · '+recoveryLabel(built.record)+(built.omitted?' · Storage limit: neural samples omitted; regenerate them if needed.':'')+(!recovery.enabled?' · Auto recovery paused.':''));
+ }catch(e){
+  if(e.name==='RecoveryConflict'){await recoveryConflict()}
+  else if(e.name==='RecoveryObsolete'){recoveryMessage('Project changed or became busy; checkpoint deferred. Previous checkpoint retained.')}
+  else{recovery.retryAt=Date.now()+60000;recovery.retrySig=captured.signature;recoveryMessage('Checkpoint failed: '+e.message+'. '+(recovery.latest?'Previous checkpoint retained. ':'')+'Download a project file for safekeeping.')}
+ }finally{recovery.task=null;refreshRecoveryUI()}
+}
+async function recoveryConflict(){
+ try{recovery.latest=await recovery.store.peek();recovery.pending=!!recovery.latest;
+  recoveryMessage(recovery.latest?'Another tab saved a checkpoint. Restore or discard it before this tab writes.':'Another tab cleared recovery. Use Checkpoint now to save this project.');if(!recovery.latest){recoveryPreference(false);recovery.saved=null}
+ }catch(e){recovery.ready=false;recoveryMessage('Recovery storage unavailable: '+e.message)}
+}
+function recoveryPoll(force=false,automatic=true,allowPlayback=false){
+ refreshRecoveryUI();if(automatic&&!recovery.enabled||!recoveryCanRun())return;
+ let captured;try{captured=recoveryCapture()}catch(e){recoveryMessage('Recovery settings snapshot failed: '+e.message);return}
+ const now=Date.now(),sig=captured.signature;
+ if(sig===recovery.saved&&!(force&&!automatic&&captured.samples.length&&recovery.skipCacheSignature===captured.cacheSignature)){recovery.observed=sig;recovery.dirtyAt=0;return}
+ if(sig!==recovery.observed){recovery.observed=sig;recovery.changedAt=now;if(!recovery.dirtyAt)recovery.dirtyAt=now;recoveryMessage('Changes waiting for checkpoint…'+(recovery.latest?' Previous checkpoint retained.':''))}
+ if(!(force&&!automatic)&&sig===recovery.retrySig&&now<recovery.retryAt)return;
+ if(force||now-recovery.changedAt>=2500||now-recovery.dirtyAt>=15000)return recoveryWrite(captured,force&&!automatic,allowPlayback);
+}
+function checkpointBeforePlayback(){
+ // Save the edit state before animation starts, but never checkpoint the advancing
+ // playhead every frame. An already-running checkpoint may finish in playback.
+ if(!recovery.enabled)return;
+ if(recovery.task?.write){recovery.task.allowPlayback=true;return}
+ return recoveryPoll(true,true,true);
+}
+async function restoreLocalRecovery(){
+ if(!recovery.ready||!recovery.latest||recovery.task||state.exporting||busy)return;
+ const task={epoch:recovery.epoch};recovery.task=task;refreshRecoveryUI();
+ try{
+  recoveryMessage('Reading local checkpoint…');
+  const {record,blobs}=await recovery.store.read(recovery.latest.revision);
+  const file=await ProjectFile.packBlobs(record.manifest,record.imageIds.map(id=>blobs.get(id)),blobs.get(record.paintId),record.clipIds.map(id=>blobs.get(id)));
+  recoveryCheck(task);
+  if(!await openProjectFile(file)){recoveryMessage('Checkpoint kept. Restore was cancelled or could not finish.');return}
+  recovery.latest=record;recovery.pending=false;
+  state.frames.forEach((f,i)=>recovery.imageIds.set(f.img,{id:record.imageIds[i],bytes:record.manifest.frames[i].bytes}));
+  record.manifest.clips.forEach((d,i)=>{const clip=findNeuralClip(state.frames[d.from],state.frames[d.to])?.clip;if(clip)recovery.clipIds.set(clip.frames,{id:record.clipIds[i],bytes:d.bytes})});
+  recovery.paintEntry={id:record.paintId,version:paintVersion};recovery.skipCacheSignature=null;
+  recovery.saved=recoveryCapture().signature;recovery.observed=recovery.saved;recovery.dirtyAt=0;
+  recoveryMessage('Checkpoint restored · '+recoveryLabel(record)+(!recovery.enabled?' · Auto recovery paused.':''));
+ }catch(e){if(e.name==='RecoveryConflict')await recoveryConflict();else recoveryMessage('Could not restore checkpoint: '+e.message+'. Existing project kept.')}
+ finally{recovery.task=null;refreshRecoveryUI()}
+}
+async function discardLocalRecovery(){
+ if(!recovery.ready||!recovery.latest||recovery.task||state.exporting||busy)return;
+ if(!confirm('Permanently delete the local recovery checkpoint? Downloaded project files are unaffected.'))return;
+ recovery.task={epoch:recovery.epoch};refreshRecoveryUI();
+ try{
+  const pending=recovery.pending;await recovery.store.discard(recovery.latest.revision);
+  recovery.latest=null;recovery.pending=false;recovery.saved=null;recovery.observed=null;recovery.dirtyAt=0;recovery.paintEntry=null;
+  if(!pending)recoveryPreference(false);
+  recoveryMessage(pending?'Old checkpoint discarded. '+(recovery.enabled?'Auto recovery is ready.':'Auto recovery is paused.'):'Checkpoint deleted. Auto recovery paused to avoid recreating it.');
+ }catch(e){if(e.name==='RecoveryConflict')await recoveryConflict();else recoveryMessage('Could not delete checkpoint: '+e.message)}
+ finally{recovery.task=null;refreshRecoveryUI()}
+}
+async function initRecovery(){
+ try{
+  try{recovery.enabled=localStorage.getItem('interpolatitate-recovery-enabled')!=='0'}catch{}
+  recovery.store=RecoveryStore.create(window.indexedDB);
+  recovery.latest=await recovery.store.peek();recovery.ready=true;recovery.pending=!!recovery.latest;
+  recoveryMessage(recovery.latest?'Recovery checkpoint found · '+recoveryLabel(recovery.latest)+'. Restore or discard it before automatic saving resumes.':recovery.enabled?'Auto recovery ready. A checkpoint is saved after edits settle.':'Auto recovery paused.');
+ }catch(e){recoveryMessage('Local recovery unavailable: '+e.message+'. Download project files instead.')}
+ refreshRecoveryUI();
+}
+$('recoveryEnabled').onchange=e=>{recoveryPreference(e.target.checked);recoveryMessage(recovery.pending?'Restore or discard the previous checkpoint before automatic saving resumes.':recovery.enabled?'Auto recovery enabled. Waiting for an idle moment.':'Auto recovery paused. Existing checkpoint kept.');refreshRecoveryUI();if(recovery.enabled)recoveryPoll()};
+$('recoveryNow').onclick=()=>recoveryPoll(true,false);
+$('restoreRecovery').onclick=restoreLocalRecovery;
+$('discardRecovery').onclick=discardLocalRecovery;
+// Periodic polling catches changes made by existing controls and by asynchronous
+// jobs without writing on every input event or animation frame.
 initPaint();resize();syncSliders();syncFeedback();syncMaskControls();renderTimeline();render();refreshExportFormats();requestAnimationFrame(tick);
+initRecovery();setInterval(()=>recoveryPoll(),1500);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')recoveryPoll(true,true)});
+
 </script>
 </body>
 </html>

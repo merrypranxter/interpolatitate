@@ -8,7 +8,7 @@ const source=js.slice(js.indexOf('const DEFAULT='),js.indexOf('const defs='))+
  js.slice(js.indexOf('const neuralState='),js.indexOf('const status='))+
  ['sizeFor','pairKey','getSegments','total'].map(line).join('\n')+
  js.slice(js.indexOf('function neuralPairPlan('),js.indexOf('function refreshNeuralUI('))+
- js.slice(js.indexOf('// Portable projects.'),js.indexOf('initPaint();resize();syncSliders();',js.indexOf('// Portable projects.')));
+ js.slice(js.indexOf('// Portable projects.'),js.indexOf('// Local crash recovery.',js.indexOf('// Portable projects.')));
 const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,{value:'',checked:false,disabled:false,hidden:false,textContent:'',click(){this.onclick?.()}});return elements.get(id)};
 const defaultControls={format:'offline:mp4',resolution:720,fps:24,bitrate:8000000,recDepth:2,recScope:'selected',recResolution:1080,recBleed:.15,recMutation:.3,paintValue:.5,paintSize:.1,paintSoft:.35,paintEdit:false,auditionQuality:256,auditionSamples:7,auditionRadius:'auto'};
 for(const [key,v] of Object.entries(defaultControls)){if(typeof v==='boolean')$(key).checked=v;else $(key).value=String(v)}
@@ -16,7 +16,7 @@ $('projectCache').checked=true;
 const paintCanvas=createCanvas(256,256),pc=paintCanvas.getContext('2d');pc.fillStyle='#808080';pc.fillRect(0,0,256,256);pc.fillStyle='#e0e0e0';pc.fillRect(13,44,51,40);
 const alignment={undo:null,frameId:null,referenceId:null};const audition={plan:null,listKey:''};
 const noop=()=>{};let statusText='',downloaded,controller;
-const context={$,FrameAlignment,ProjectFile,ImageData,makeCanvas:createCanvas,decode:async b=>loadImage(Buffer.from(await b.arrayBuffer())),document:{querySelectorAll:()=>[]},paintCanvas,paintUndoData:null,paintStroke:null,alignment,audition,uid:2,confirm:()=>true,alignmentDirty:()=>false,endAlignmentDrag:noop,stop:noop,resetFeedback:noop,yieldUI:()=>Promise.resolve(),resetAuditionBuffers:noop,paintChanged:noop,invalidate:noop,resize:noop,loadAlignmentFrame:noop,syncSliders:noop,syncFeedback:noop,syncMaskControls:noop,renderTimeline:noop,jump:noop,refreshExportFormats:format=>{if(typeof format==='string')$('format').value=format},clamp:(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),status:s=>statusText=s,download:(blob,name)=>downloaded={blob,name},
+const context={$,FrameAlignment,ProjectFile,ImageData,makeCanvas:createCanvas,decode:async b=>loadImage(Buffer.from(await b.arrayBuffer())),document:{querySelectorAll:()=>[]},paintCanvas,paintUndoData:null,paintStroke:null,alignment,audition,uid:2,confirm:()=>true,alignmentDirty:()=>false,recoveryProjectChanged:noop,endAlignmentDrag:noop,stop:noop,resetFeedback:noop,yieldUI:()=>Promise.resolve(),resetAuditionBuffers:noop,paintChanged:noop,invalidate:noop,resize:noop,loadAlignmentFrame:noop,syncSliders:noop,syncFeedback:noop,syncMaskControls:noop,renderTimeline:noop,jump:noop,refreshExportFormats:format=>{if(typeof format==='string')$('format').value=format},clamp:(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),status:s=>statusText=s,download:(blob,name)=>downloaded={blob,name},
  setLocked:on=>{controller.state.exporting=on;controller.refreshProjectUI()},
  refreshNeuralUI:()=>{const n=controller.neuralState;if(n.active&&!controller.neuralPlan().pairs.every(({a,b})=>controller.findNeuralClip(a,b)))n.active=false;}
 };
