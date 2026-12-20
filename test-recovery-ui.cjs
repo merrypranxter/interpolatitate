@@ -2,6 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {createCanvas,loadImage,ImageData}=require('@napi-rs/canvas'),FrameAlignment=require('./frame-alignment.js'),ProjectFile=require('./project-file.js');
 const RecoveryStore=require('./recovery-store.js'),{memoryIDB}=require('./test-recovery-store.cjs'),idb=memoryIDB();
+const TransitionProfiles=require('./transition-profiles.js');
 const js=fs.readFileSync('index.html','utf8').match(/<script>([\s\S]*)<\/script>/)[1];
 const line=name=>js.slice(js.indexOf('function '+name+'('),js.indexOf('\n',js.indexOf('function '+name+'(')));
 const source=js.slice(js.indexOf('const DEFAULT='),js.indexOf('const defs='))+
@@ -16,7 +17,7 @@ $('projectCache').checked=true;
 const paintCanvas=createCanvas(256,256),pc=paintCanvas.getContext('2d');pc.fillStyle='#808080';pc.fillRect(0,0,256,256);pc.fillStyle='#e0e0e0';pc.fillRect(13,44,51,40);
 const alignment={undo:null,frameId:null,referenceId:null};const audition={plan:null,listKey:''};
 const noop=()=>{};let statusText='',downloaded,controller,confirmAllowed=true;const prefs=new Map();
-const context={$,FrameAlignment,ProjectFile,RecoveryStore,ImageData,window:{indexedDB:idb},localStorage:{getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v)},paintVersion:1,makeCanvas:createCanvas,decode:async b=>loadImage(Buffer.from(await b.arrayBuffer())),document:{querySelectorAll:()=>[]},paintCanvas,paintUndoData:null,paintStroke:null,alignment,audition,uid:2,confirm:()=>confirmAllowed,alignmentDirty:()=>false,endAlignmentDrag:noop,stop:noop,resetFeedback:noop,yieldUI:()=>Promise.resolve(),resetAuditionBuffers:noop,paintChanged:noop,invalidate:noop,resize:noop,loadAlignmentFrame:noop,syncSliders:noop,syncFeedback:noop,syncMaskControls:noop,renderTimeline:noop,jump:noop,refreshExportFormats:format=>{if(typeof format==='string')$('format').value=format},clamp:(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),status:s=>statusText=s,download:(blob,name)=>downloaded={blob,name},
+const context={$,FrameAlignment,ProjectFile,TransitionProfiles,RecoveryStore,ImageData,window:{indexedDB:idb},localStorage:{getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v)},paintVersion:1,makeCanvas:createCanvas,decode:async b=>loadImage(Buffer.from(await b.arrayBuffer())),document:{querySelectorAll:()=>[]},paintCanvas,paintUndoData:null,paintStroke:null,alignment,audition,uid:2,confirm:()=>confirmAllowed,alignmentDirty:()=>false,endAlignmentDrag:noop,stop:noop,resetFeedback:noop,yieldUI:()=>Promise.resolve(),resetAuditionBuffers:noop,paintChanged:noop,invalidate:noop,resize:noop,loadAlignmentFrame:noop,syncSliders:noop,syncFeedback:noop,syncMaskControls:noop,renderTimeline:noop,jump:noop,refreshExportFormats:format=>{if(typeof format==='string')$('format').value=format},clamp:(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),status:s=>statusText=s,download:(blob,name)=>downloaded={blob,name},
  setLocked:on=>{controller.state.exporting=on;controller.refreshProjectUI()},
  refreshNeuralUI:()=>{const n=controller.neuralState;if(n.active&&!controller.neuralPlan().pairs.every(({a,b})=>controller.findNeuralClip(a,b)))n.active=false;}
 };
@@ -25,13 +26,15 @@ const {state,neuralState}=controller;
 function picture(color,w,h){const c=createCanvas(w,h),ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,w,h);ctx.fillStyle='#c0ffee';ctx.fillRect(11,23,30,19);return c}
 state.aspect=.5625;state.fit='contain';state.cycle='once';state.curve='steps';state.selected=1;state.time=.8;
 state.frames=[{id:2,name:'B 🔮',img:picture('#f0a',80,64),duration:1.25,alignment:{x:.16,y:-.12,zoom:.88,angle:24,edge:'mirror'},alignRev:7,generated:true},{id:1,name:'A',img:picture('#053',64,88),duration:2.5}];
+TransitionProfiles.set(state.profiles,TransitionProfiles.key(...state.frames),{curve:'out',engine:'voronoi',effects:{...TransitionProfiles.snapshotEffects(state.settings),chaos:1.3}});
+TransitionProfiles.set(state.profiles,TransitionProfiles.key(...state.frames.slice().reverse()),{curve:'in'});
 state.settings.engine='fourier';state.settings.seed=997;state.mask.type='painted';state.mask.clock='braid';state.feedback.mode='displace';state.feedback.amount=.9;
 neuralState.checkpoint='rife426';neuralState.samples=3;neuralState.quality=192;neuralState.radius='wide';neuralState.lab=true;neuralState.active=true;neuralState.detail=.5;
 const p=controller.neuralPlan(),{a,b}=p.pairs[0],w=p.iw,h=p.ih;
 const samples=Array.from({length:3},(_,j)=>Uint8Array.from({length:w*h*3},(_,i)=>(i*7+j*19)%256));
 neuralState.clips.set(controller.neuralKey(b,a,p),{w,h,modelW:w,modelH:h,frames:samples,radius:'wide',checkpoint:neuralState.checkpoint,motion:{transient:true}});
 function pixelData(img){const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,c=createCanvas(w,h);c.getContext('2d').drawImage(img,0,0,w,h);return Buffer.from(c.getContext('2d').getImageData(0,0,w,h).data)}
-function snap(){return {frames:state.frames.map(f=>({name:f.name,duration:f.duration,alignment:FrameAlignment.canonical(f.alignment),generated:!!f.generated,pixels:pixelData(f.img)})),aspect:state.aspect,fit:state.fit,cycle:state.cycle,curve:state.curve,selected:state.selected,time:state.time,settings:{...state.settings},mask:{...state.mask},feedback:{...state.feedback},neural:controller.projectNeuralSettings(),controls:controller.projectControls(),paint:paintCanvas.toDataURL(),clips:controller.neuralPlan().pairs.map(({a,b})=>{const v=controller.findNeuralClip(a,b);return v?{reverse:v.reverse,frames:v.clip.frames.map(s=>Buffer.from(s))}:null})}}
+function snap(){return {profiles:TransitionProfiles.serialize(state.profiles,state.frames),frames:state.frames.map(f=>({name:f.name,duration:f.duration,alignment:FrameAlignment.canonical(f.alignment),generated:!!f.generated,pixels:pixelData(f.img)})),aspect:state.aspect,fit:state.fit,cycle:state.cycle,curve:state.curve,selected:state.selected,time:state.time,settings:{...state.settings},mask:{...state.mask},feedback:{...state.feedback},neural:controller.projectNeuralSettings(),controls:controller.projectControls(),paint:paintCanvas.toDataURL(),clips:controller.neuralPlan().pairs.map(({a,b})=>{const v=controller.findNeuralClip(a,b);return v?{reverse:v.reverse,frames:v.clip.frames.map(s=>Buffer.from(s))}:null})}}
 (async()=>{
  await controller.initRecovery();const r=controller.recovery;assert(r.ready);assert(!r.pending);
  // First poll marks work dirty but doesn't encode on the first slider event.

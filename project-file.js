@@ -2,6 +2,7 @@
 // kept in Blob slices instead of base64 strings or one enormous JSON allocation.
 (function(root){
 'use strict';
+const TransitionProfiles=typeof module!=='undefined'&&module.exports?require('./transition-profiles.js'):root.TransitionProfiles;
 const MAGIC='ITATE001',HEADER=12,PAINT=256*256*4,MAX_MANIFEST=1024*1024,MAX_BYTES=192*1024*1024,MAX_PIXELS=32*1024*1024,MAX_CACHE=48*1024*1024,MAX_FRAMES=128;
 const fail=m=>{throw Error(m)};
 const object=(x,label)=>x&&typeof x==='object'&&!Array.isArray(x)?x:fail('Invalid '+label);
@@ -18,7 +19,7 @@ const shapes={
 };
 function fields(value,name){const src=object(value,name),out={};for(const [key,rule] of Object.entries(shapes[name])){const v=src[key],label=name+'.'+key;out[key]=rule==='bool'?bool(v,label):rule.choices?pick(v,rule.choices,label):typeof rule[0]==='number'?num(v,rule[0],rule[1],label,rule[2]):pick(v,rule,label)}return out}
 function validate(raw){
- const m=object(raw,'manifest');if(m.version!==1)fail('Unsupported project version. Open with a newer version of Interpolatitate.');
+ const m=object(raw,'manifest');if(m.version!==1&&m.version!==2)fail('Unsupported project version. Open with a newer version of Interpolatitate.');
  if(!Array.isArray(m.frames)||m.frames.length<1||m.frames.length>MAX_FRAMES)fail('Projects must contain 1–'+MAX_FRAMES+' keyframes.');
  let pixels=0,total=0,cacheBytes=0;const frames=m.frames.map((f,i)=>{
   object(f,'keyframe');const name=typeof f.name==='string'&&f.name.length<=1024?f.name:fail('Invalid keyframe name');
@@ -43,7 +44,8 @@ function validate(raw){
  });
  if(cacheBytes>MAX_CACHE)fail('Neural cache exceeds 48 MiB.');
  if(total>MAX_BYTES-HEADER)fail('Project exceeds 192 MiB. Save without cached neural samples or split the sequence.');
- return {version:1,frames,settings,mask,feedback,neural,controls,aspect,fit,cycle,curve,selected,time,paintBytes:PAINT,clips,payloadBytes:total,pixels,cacheBytes};
+ const profiles=m.version===2?TransitionProfiles.validateManifest(m.profiles,frames.length):[];
+ return {version:m.version,frames,profiles,settings,mask,feedback,neural,controls,aspect,fit,cycle,curve,selected,time,paintBytes:PAINT,clips,payloadBytes:total,pixels,cacheBytes};
 }
 async function pngHeader(blob,w,h){
  const data=new Uint8Array(await blob.slice(0,33).arrayBuffer()),d=new DataView(data.buffer);

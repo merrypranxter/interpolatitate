@@ -1,0 +1,43 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),P=require('./transition-profiles.js');
+const js=fs.readFileSync('index.html','utf8').match(/<script>([\s\S]*)<\/script>/)[1];
+const defaults=new Function(js.slice(js.indexOf('const DEFAULT='),js.indexOf('const MDEFAULT='))+'return DEFAULT')();
+const frames=[{id:15,duration:2,name:'A'},{id:9,duration:3,name:'B'},{id:3,duration:4,name:'C'}], [a,b,c]=frames, map=new Map();
+const p={curve:'in',engine:'fourier',effects:{...P.snapshotEffects(defaults),chaos:1.2}};
+P.set(map,P.key(a,b),p);P.set(map,P.key(b,a),{curve:'out'});P.set(map,P.key(c,a),{engine:'voronoi'});
+assert.equal(P.resolve(map,a,b,defaults,'smooth',true).neural,false);
+assert.equal(P.resolve(map,b,a,defaults,'smooth',true).neural,true);
+assert.equal(P.resolve(map,b,a,defaults,'smooth',true).curve,'out');
+assert.equal(P.resolve(map,a,c,defaults,'linear',true).settings,defaults);
+assert.equal(P.resolve(map,a,b,{...defaults,chaos:.1},'linear',true).settings.chaos,1.2);
+p.effects.chaos=2;assert.equal(P.get(map,a,b).effects.chaos,1.2);
+const reordered=[c,a,b],encoded=P.serialize(map,reordered),renewed=reordered.map((f,i)=>({...f,id:100+i}));
+assert.deepEqual(P.serialize(P.deserialize(encoded,renewed),renewed),encoded);
+assert.throws(()=>P.validateManifest([...encoded,encoded[0]],3),/Invalid transition/);
+assert.throws(()=>P.validateManifest([{...encoded[0],to:encoded[0].from}],3),/Invalid transition/);
+assert.throws(()=>P.validateManifest([{...encoded[0],effects:{...encoded[0].effects,seed:1.25}}],3),/Invalid transition/);
+assert.throws(()=>P.validateManifest([{...encoded[0],engine:'fakeneural'}],3),/Invalid transition/);
+P.set(map,P.key(a,b),{curve:null,engine:null,effects:null});assert(!map.has(P.key(a,b)));
+P.prune(map,c.id);assert(!map.has(P.key(c,a)));assert(map.has(P.key(b,a)));
+const full=new Map();for(let i=0;i<P.MAX_PROFILES;i++)P.set(full,i+'>'+0,{curve:'in'});assert.throws(()=>P.set(full,'new>0',{curve:'in'}),/limit/);P.set(full,'0>0',{curve:'out'});assert.equal(full.size,P.MAX_PROFILES);
+
+// Actual transition editor and renderer, with only DOM and GPU calls replaced.
+const state={frames,profiles:new Map(),profileRevision:0,selected:0,time:0,settings:{...defaults},curve:'smooth',cycle:'loop',exporting:false,feedback:{amount:0}};
+const neuralState={active:true,lab:false,crisp:0,detail:0,motion:0},els=new Map(),calls=[];
+function $(id){if(!els.has(id))els.set(id,{value:'',checked:false,disabled:false,hidden:false,textContent:'',children:[],append(o){this.children.push(o)},replaceChildren(){this.children=[]}});return els.get(id)}
+const source=js.slice(js.indexOf('const defs='),js.indexOf('const neuralState='))+js.slice(js.indexOf('function getSegments('),js.indexOf('function renderPair('))+js.slice(js.indexOf('// Transition profiles UI.'),js.indexOf('// Portable projects.'));
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const context={state,neuralState,$,TransitionProfiles:P,clamp,document:{createElement:()=>({}),querySelector:()=>({click(){ui.refreshTransitions()}})},status:m=>calls.push(['status',m]),stop(){},jump(t){state.time=t},resetFeedback(){},confirm:()=>true,recording:null,neuralLabProgram:{},fbProgram:null,gl:{},findNeuralClip:()=>({clip:{}}),drawNeural:(a,b,t)=>calls.push(['rife',a.id,b.id,t]),drawNeuralLab:(a,b,t,c,s)=>calls.push(['lab',a.id,b.id,t,s.chaos]),renderPair:(a,b,t,s,curve)=>calls.push([s.engine,a.id,b.id,t,curve]),refreshNeuralUI(){}};
+const ui=new Function(...Object.keys(context),source+'\nreturn {refreshTransitions,render,curve};')(...Object.values(context));
+ui.refreshTransitions();assert.equal($('transitionPair').children.length,3);assert.equal($('transitionPair').value,P.key(a,b));
+$('transitionEngine').onchange({target:{value:'fourier'}});$('transitionCurve').onchange({target:{value:'in'}});$('transitionCustom').onchange({target:{checked:true}});$('transition_chaos').oninput({target:{value:'1.5'}});
+assert.equal(P.get(state.profiles,a,b).effects.chaos,1.5);assert.equal(state.settings.chaos,0);assert(! $('transitionEffects').hidden);
+$('transitionPreview').onclick();assert.equal(state.time,1);ui.render(1);assert.deepEqual(calls.at(-1),['fourier',15,9,.5,'in']);assert.equal(ui.curve(.5,'in'),.25);
+ui.render(3.5);assert.deepEqual(calls.at(-1),['rife',9,3,.5]);assert(neuralState.active);
+state.cycle='pingpong';ui.refreshTransitions();assert.equal($('transitionPair').children.length,4);
+$('transitionPair').onchange({target:{value:P.key(b,a)}});assert.equal(state.time,9);$('transitionCurve').onchange({target:{value:'out'}});ui.render(9);assert.deepEqual(calls.at(-1),['rife',9,15,.75]);
+neuralState.lab=true;$('transitionCustom').onchange({target:{checked:true}});$('transition_chaos').oninput({target:{value:'1.25'}});ui.render(9);assert.deepEqual(calls.at(-1),['lab',9,15,.75,1.25]);
+state.exporting=true;ui.refreshTransitions();assert($('transitionEngine').disabled);$('transitionEngine').onchange({target:{value:'rank'}});assert.equal(P.get(state.profiles,b,a).engine,null);
+state.exporting=false;$('transitionReset').onclick();assert(!state.profiles.has(P.key(b,a)));assert(state.profiles.has(P.key(a,b)));
+$('transitionClear').onclick();assert.equal(state.profiles.size,0);
+state.frames=[];ui.refreshTransitions();assert($('transitionPreview').disabled);
+console.log('PASS: directed overrides, inheritance, validation, remapping, max profiles, real UI controls and mixed mathematical/RIFE/Lab rendering, ping-pong phase, locks and resets.');

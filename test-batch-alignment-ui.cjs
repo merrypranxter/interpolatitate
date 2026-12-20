@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),{createCanvas}=require('@napi-rs/canvas');
 const FA=require('./frame-alignment.js'),BA=require('./batch-alignment.js'),AA=require('./auto-align.js');
 const js=fs.readFileSync('index.html','utf8').match(/<script>([\s\S]*)<\/script>/)[1];
-const source=js.slice(js.indexOf('function cover('),js.indexOf('function gray('))+js.slice(js.indexOf('const alignment={'),js.indexOf('// Portable projects.'));
+const source=js.slice(js.indexOf('function cover('),js.indexOf('function gray('))+js.slice(js.indexOf('const alignment={'),js.indexOf('// Transition profiles UI.'));
 const elements={};
 class El{constructor(){this.value='';this.disabled=false;this.checked=false;this.hidden=false;this.textContent='';this.style={};this.options=[];this.classList={contains:()=>false}}append(o){this.options.push(o)}replaceChildren(){this.options=[]}addEventListener(){}}
 const get=id=>{if(!elements[id])elements[id]=id.endsWith('Canvas')?createCanvas(288,288):new El();return elements[id]};
