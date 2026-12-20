@@ -1,6 +1,7 @@
 /* Optional real-model QA: npm install onnxruntime-web@1.22.0
-   node test-neural.cjs /path/to/rife49.onnx (uses the actual WASM model). */
+   node test-neural.cjs /path/to/model.onnx 7 rife49 (or rife425lite/rife426; actual WASM model). */
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{Worker}=require('node:worker_threads');
+const NeuralModels=require('./neural-models.js');
 const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8'),js=html.match(/<script>([\s\S]*)<\/script>/)[1];
 const plan=new Function(js.slice(js.indexOf('function neuralPairPlan('),js.indexOf('function neuralPlan('))+';return neuralPairPlan')();
 const frames=[{id:1},{id:2},{id:3}],segs=[{a:0,b:1},{a:1,b:2},{a:2,b:1},{a:1,b:0}];
@@ -17,13 +18,14 @@ const rgba=Uint8ClampedArray.from([13,27,88,255,230,2,45,255]);assert.equal(pack
 // Exercise the actual selection handler and generation gate with a stubbed DOM.
 const buttons=[3,7,15,31].map(n=>({dataset:{neuralSamples:String(n)},setAttribute(k,v){this[k]=v}}));
 const qualityButtons=[192,256,384,512,768].map(n=>({dataset:{neuralQuality:String(n)},setAttribute(k,v){this[k]=v}}));
+const checkpointButtons=Object.keys(NeuralModels.entries).map(n=>({dataset:{neuralCheckpoint:n},setAttribute(k,v){this[k]=v}}));
 const radiusButtons=['standard','wide','extreme','auto'].map(n=>({dataset:{neuralRadius:n},setAttribute(k,v){this[k]=v}}));
-const elements=Object.fromEntries(['neuralPlan','useNeural','generateNeural','clearNeural','neuralNote','neuralLab','neuralTemporal','neuralLabStatus','prepareMotion','neuralMotion','neuralMotionStatus','neuralRadiusStatus','neuralCrisp','neuralDetail','neuralFinishStatus'].map(id=>[id,{}]));
-const uiState={exporting:false},ns={active:false,radius:'standard',quality:256,samples:7,clips:new Map(),draw:null};
-const choose=new Function('state','neuralState','document','$','window','neuralPlan','findNeuralClip','stop','render','status','resetFeedback','busy','neuralLabProgram',
+const elements=Object.fromEntries(['neuralPlan','useNeural','generateNeural','clearNeural','neuralNote','neuralLab','neuralTemporal','neuralLabStatus','prepareMotion','neuralMotion','neuralMotionStatus','neuralRadiusStatus','neuralCrisp','neuralDetail','neuralFinishStatus','neuralCheckpointStatus','neuralModelSize','neuralModelLink','neuralFile'].map(id=>[id,{}]));
+const uiState={exporting:false},ns={checkpoint:'rife49',active:false,radius:'standard',quality:256,samples:7,clips:new Map(),draw:null};
+const choose=new Function('NeuralModels','state','neuralState','document','$','window','neuralPlan','findNeuralClip','stop','render','status','resetFeedback','busy','neuralLabProgram',
  js.slice(js.indexOf('function refreshNeuralUI('),js.indexOf('function neuralBracket('))+
  js.slice(js.indexOf('function chooseNeural('),js.indexOf("for(const button of document.querySelectorAll('[data-neural-quality]'))"))+';return {chooseNeural,refreshNeuralUI}')(
- uiState,ns,{querySelectorAll:s=>s.includes('quality')?qualityButtons:s.includes('radius')?radiusButtons:buttons},id=>elements[id],{Worker:true},
+ NeuralModels,uiState,ns,{querySelectorAll:s=>s.includes('checkpoint')?checkpointButtons:s.includes('quality')?qualityButtons:s.includes('radius')?radiusButtons:buttons},id=>elements[id],{Worker:true},
  ()=>plan(links,many,ns.quality,ns.quality,ns.samples),()=>null,()=>{},()=>{},()=>{},()=>{},false,true);
 for(const n of [15,31]){
  choose.chooseNeural('samples',n);assert.equal(ns.samples,n);assert.equal(elements.generateNeural.disabled,false);
@@ -31,6 +33,13 @@ for(const n of [15,31]){
 }
 choose.chooseNeural('quality',384);assert.equal(ns.quality,384);assert.equal(elements.generateNeural.disabled,false);
 for(const mode of ['wide','extreme','auto']){choose.chooseNeural('radius',mode);assert.equal(ns.radius,mode);assert.equal(radiusButtons.find(b=>b.dataset.neuralRadius===mode)['aria-pressed'],'true');assert.equal(elements.generateNeural.disabled,false)}
+for(const id of ['rife425lite','rife426','rife49']){choose.chooseNeural('checkpoint',id);assert.equal(ns.checkpoint,id);assert.equal(checkpointButtons.find(b=>b.dataset.neuralCheckpoint===id)['aria-pressed'],'true');assert.equal(elements.neuralModelLink.href,NeuralModels.get(id).url);assert.equal(elements.generateNeural.disabled,false)}
+const keyFn=new Function('neuralState','pairKey',js.slice(js.indexOf('function neuralKey('),js.indexOf('function clearNeuralCache('))+';return {neuralKey,findNeuralClip}')(ns,(a,b)=>a.id+'>'+b.id);
+const cachePlan={cw:128,ch:128};ns.checkpoint='rife49';const classic=keyFn.neuralKey(frames[0],frames[1],cachePlan);ns.clips.set(classic,{checkpoint:'rife49'});
+assert.equal(keyFn.findNeuralClip(frames[1],frames[0],cachePlan).reverse,true);
+ns.checkpoint='rife426';assert.equal(keyFn.findNeuralClip(frames[0],frames[1],cachePlan),null);
+assert.notEqual(keyFn.neuralKey(frames[0],frames[1],cachePlan),classic);ns.checkpoint='rife49';
+console.log('PASS: checkpoint selection and download links, model-specific cache identity, reverse reuse');
 uiState.exporting=true;choose.chooseNeural('samples',3);assert.equal(ns.samples,31);choose.refreshNeuralUI();assert.equal(elements.generateNeural.disabled,true);
 const atlasFns=new Function(js.slice(js.indexOf('function neuralAtlasLayout('),js.indexOf('function drawNeuralLab('))+';return {neuralAtlasLayout,resizePackedRGB,buildNeuralAtlas}')();
 for(const [w,h,count,max] of [[256,256,7,4096],[768,768,31,4096],[432,768,31,2048],[768,432,15,1024]]){
@@ -108,6 +117,8 @@ assert.equal(core.autoRadius(wideScene(92,108),wideScene(292,148),wideWidth,wide
 console.log('PASS: fixed-canvas radius sizes, area resampling, compact cache, and pair-specific automatic radius selection.');
 const a=new Uint8ClampedArray([10,20,30,255,80,90,100,255]),p=core.padRgb(a,2,1);
 assert.equal(p.W,32);assert.equal(p.H,32);assert(Math.abs(p.data[31*32+31]-80/255)<1e-6);assert.deepEqual(core.cropRgb(p.data,p.W,p.H,2,1),a);
+const newer=core.padRgb(a,2,1,64);assert.equal(newer.W,64);assert.equal(newer.H,64);assert.deepEqual(core.cropRgb(newer.data,newer.W,newer.H,2,1),a);
+assert.deepEqual(NeuralModels.padded(NeuralModels.get('rife426'),93,65),[128,128]);assert.throws(()=>NeuralModels.get('bogus'));
 console.log('PASS: neural pair planning, memory bounds, interpolation brackets, edge-replicated padding and crop.');
 if(!process.argv[2]){console.log('Optional real inference skipped: provide the verified RIFE ONNX model file.');process.exit(0)}
 const ortPath=require.resolve('onnxruntime-web'),model=fs.readFileSync(process.argv[2]);
@@ -115,11 +126,11 @@ const wrapper=`
 const {parentPort,workerData}=require('node:worker_threads');
 const vm=require('node:vm');global.self=globalThis;
 global.postMessage=(data,transfer)=>parentPort.postMessage(data,transfer);
-global.importScripts=()=>{global.ort=require(workerData.ortPath);Object.defineProperty(global.ort.env.wasm,'wasmPaths',{configurable:true,set(){},get(){return undefined}})};
+global.importScripts=(url)=>{if(url==='neural-models.js'){global.NeuralModels=require(workerData.registryPath);return}global.ort=require(workerData.ortPath);Object.defineProperty(global.ort.env.wasm,'wasmPaths',{configurable:true,set(){},get(){return undefined}})};
 vm.runInThisContext(workerData.source,{filename:'neural-worker.js'});
 parentPort.on('message',data=>global.onmessage({data}));
 `;
-const worker=new Worker(wrapper,{eval:true,workerData:{ortPath,source:workerSource}});let serial=0;
+const worker=new Worker(wrapper,{eval:true,workerData:{ortPath,source:workerSource,registryPath:require.resolve('./neural-models.js')}});let serial=0;
 function request(type,payload,transfer,onFrame){return new Promise((resolve,reject)=>{
  const id=++serial;
  const message=d=>{if(d.id!==id)return;if(d.type==='progress'){console.log(d.message);return}if(d.type==='frame'){onFrame?.(d);return}cleanup();if(d.type==='error')reject(Error(d.message));else resolve(d)};
@@ -127,13 +138,17 @@ function request(type,payload,transfer,onFrame){return new Promise((resolve,reje
  worker.on('message',message);worker.on('error',error);worker.postMessage({type,id,...payload},transfer);
 })}
 (async()=>{
+ const checkpoint=process.argv[4]||'rife49',spec=NeuralModels.get(checkpoint);
+ // Reject a wrong local model before loading any runtime.
+ const invalid=new Uint8Array(spec.bytes).buffer;
+ await assert.rejects(request('init',{model:invalid,checkpoint,preference:'wasm'},[invalid]),/size or SHA-256 mismatch/);
  const bytes=Uint8Array.from(model).buffer;
- const ready=await request('init',{model:bytes,preference:'wasm'},[bytes]);assert.equal(ready.provider,'wasm');
+ const ready=await request('init',{model:bytes,checkpoint,preference:'wasm'},[bytes]);assert.equal(ready.provider,'wasm');assert.equal(ready.checkpoint,checkpoint);
  const width=93,height=65,count=Number(process.argv[3]||15);function square(offset){const arr=new Uint8ClampedArray(width*height*4);for(let y=0;y<height;y++)for(let x=0;x<width;x++){let i=(y*width+x)*4,v=y>=18&&y<42&&x>=offset&&x<offset+24?255:0;arr[i]=arr[i+1]=arr[i+2]=v;arr[i+3]=255}return arr}
  const A=square(6),B=square(45),sourceA=A.slice(),sourceB=B.slice(),generated=[];
  const done=await request('interpolate',{first:A.buffer,second:B.buffer,width,height,count},[A.buffer,B.buffer],d=>generated.push(d));
- assert.equal(done.provider,'wasm');assert.equal(generated.length,count);
- for(const [i,d] of generated.entries()){assert.equal(d.phase,(i+1)/(count+1));assert.equal(d.pixels.byteLength,width*height*4);assert.equal(d.width,width);assert.equal(d.height,height)}
+ assert.equal(done.provider,'wasm');assert.equal(done.checkpoint,checkpoint);assert.equal(generated.length,count);
+ for(const [i,d] of generated.entries()){assert.equal(d.checkpoint,checkpoint);assert.equal(d.phase,(i+1)/(count+1));assert.equal(d.pixels.byteLength,width*height*4);assert.equal(d.width,width);assert.equal(d.height,height)}
  const mid=new Uint8ClampedArray(generated[Math.floor(count/2)].pixels);let distance=0;for(let i=0;i<mid.length;i+=4){distance+=Math.abs(mid[i]-(sourceA[i]+sourceB[i])*.5);assert.equal(mid[i+3],255)}
  assert(distance>10000,'neural result unexpectedly equals a dissolve');
  assert.notDeepEqual(new Uint8ClampedArray(generated[0].pixels),new Uint8ClampedArray(generated[count-1].pixels));
@@ -159,9 +174,9 @@ function request(type,payload,transfer,onFrame){return new Promise((resolve,reje
   assert.equal(frame.width,w);assert.equal(frame.height,h);assert.equal(frame.pixels.byteLength,w*h*4);assert.equal(frame.radius,result.radius);
   return {mse:predictionMSE(frame),radius:frame.radius};
  }
- const a144=await renderWide(144,'standard'),b144=await renderWide(144,'wide');
+ const a50=await renderWide(50,'standard'),a144=await renderWide(144,'standard'),b144=await renderWide(144,'wide');
  const a200=await renderWide(200,'standard'),b200=await renderWide(200,'extreme'),automatic=await renderWide(200,'auto');
- assert(b144.mse<a144.mse*.85,[a144,b144]);assert(b200.mse<a200.mse*.5,[a200,b200]);assert.equal(automatic.radius,'extreme');assert(Math.abs(automatic.mse-b200.mse)<.01);
- console.log('PASS: actual RIFE wide-motion benchmark, midpoint RGB MSE:',{standard144:Math.round(a144.mse),wide144:Math.round(b144.mse),standard200:Math.round(a200.mse),extreme200:Math.round(b200.mse),auto200:Math.round(automatic.mse)});
- console.log('PASS: actual RIFE WebAssembly worker generated '+count+' distinct neural frames, cropped from 96×96 to 93×65; midpoint differs from ordinary crossfade by',Math.round(distance),'RGB-channel units.');
+ if(checkpoint==='rife49'){assert(b144.mse<a144.mse*.85,[a144,b144]);assert(b200.mse<a200.mse*.5,[a200,b200])}assert.equal(automatic.radius,'extreme');assert(Math.abs(automatic.mse-b200.mse)<.01);
+ console.log('PASS: '+spec.label+' real motion benchmark, midpoint RGB MSE:',{standard50:Math.round(a50.mse),standard144:Math.round(a144.mse),wide144:Math.round(b144.mse),standard200:Math.round(a200.mse),extreme200:Math.round(b200.mse),auto200:Math.round(automatic.mse)});
+ console.log('PASS: actual RIFE WebAssembly worker generated '+count+' distinct neural frames, cropped from '+NeuralModels.padded(spec,93,65).join('×')+' to 93×65; midpoint differs from ordinary crossfade by',Math.round(distance),'RGB-channel units.');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>worker.terminate());

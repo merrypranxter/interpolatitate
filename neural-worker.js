@@ -1,15 +1,13 @@
-/* RIFE v4.9 inference worker. Licensed upstream weights are fetched on demand;
+/* RIFE multi-checkpoint inference worker. Licensed upstream weights are fetched on demand;
    no image or image-derived tensor is sent to a network service. */
 'use strict';
-const MODEL_URL='https://huggingface.co/edgetools/rife/resolve/main/rife49.onnx';
-const MODEL_SHA='76e4cef9ab42fa7dd4e8f6e4aba47462051e3faa969e4bca6479784fbab0ac6f';
-const MODEL_BYTES=21458882;
+importScripts('neural-models.js');
 const CDN='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
-const CACHE='interpolatitate-rife49-'+MODEL_SHA.slice(0,12);
-let session=null,modelBytes=null,provider='wasm',runtime=null,running=false;
-function padRgb(rgba,w,h){
+let session=null,modelBytes=null,modelSpec=null,provider='wasm',runtime=null,running=false;
+function padRgb(rgba,w,h,alignment=32){
  if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||rgba.length!==w*h*4)throw Error('Invalid input dimensions');
- const W=Math.ceil(w/32)*32,H=Math.ceil(h/32)*32,N=W*H,data=new Float32Array(N*3);
+ if(![32,64].includes(alignment))throw Error('Invalid model alignment');
+ const W=Math.ceil(w/alignment)*alignment,H=Math.ceil(h/alignment)*alignment,N=W*H,data=new Float32Array(N*3);
  for(let y=0;y<H;y++){const row=Math.min(h-1,y)*w;for(let x=0;x<W;x++){
   const i=(row+Math.min(w-1,x))*4,j=y*W+x;
   data[j]=rgba[i]/255;data[N+j]=rgba[i+1]/255;data[2*N+j]=rgba[i+2]/255;
@@ -96,15 +94,16 @@ function autoRadius(a,b,w,h){
 }
 function message(id,type,payload={},transfer=[]){self.postMessage({id,type,...payload},transfer)}
 async function verified(bytes){
- if(bytes.byteLength!==MODEL_BYTES)return false;
+ if(bytes.byteLength!==modelSpec.bytes)return false;
  const hash=await crypto.subtle.digest('SHA-256',bytes);
- return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')===MODEL_SHA;
+ return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')===modelSpec.sha;
 }
 async function loadWeights(id,provided){
- if(provided){message(id,'progress',{message:'Checking your local RIFE model file…'});if(!await verified(provided))throw Error('This file is not the supported RIFE v4.9 model (size or SHA-256 mismatch).');return new Uint8Array(provided)}
+ const {url:MODEL_URL,bytes:MODEL_BYTES,sha,label}=modelSpec,CACHE='interpolatitate-'+modelSpec.id+'-'+sha.slice(0,12);
+ if(provided){message(id,'progress',{message:'Checking your local '+label+' model file…'});if(!await verified(provided))throw Error('The local file does not match '+label+' (size or SHA-256 mismatch).');return new Uint8Array(provided)}
  let cache=null;try{cache=await caches.open(CACHE)}catch{}
- if(cache){try{const cached=await cache.match(MODEL_URL);if(cached){const bytes=await cached.arrayBuffer();if(await verified(bytes)){message(id,'progress',{message:'Using cached, verified RIFE weights.'});return new Uint8Array(bytes)}await cache.delete(MODEL_URL)}}catch{}}
- message(id,'progress',{message:'Downloading RIFE weights (21.5 MB)…'});
+ if(cache){try{const cached=await cache.match(MODEL_URL);if(cached){const bytes=await cached.arrayBuffer();if(await verified(bytes)){message(id,'progress',{message:'Using cached, verified '+label+' weights.'});return new Uint8Array(bytes)}await cache.delete(MODEL_URL)}}catch{}}
+ message(id,'progress',{message:'Downloading '+label+' weights ('+(MODEL_BYTES/1e6).toFixed(1)+' MB)…'});
  const res=await fetch(MODEL_URL,{mode:'cors',credentials:'omit'});if(!res.ok)throw Error('Model download failed (HTTP '+res.status+'). Try again or select the model file.');
  let bytes;
  if(res.body&&res.body.getReader){
@@ -132,16 +131,18 @@ async function makeSession(preference,id){
  message(id,'progress',{message:'Initializing single-thread WebAssembly engine…'});
  session=await runtime.InferenceSession.create(modelBytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'});provider='wasm';
 }
-async function init(id,local,preference){
+async function init(id,local,preference,checkpoint='rife49'){
+ if(session){await session.release();session=null}modelBytes=null;
+ modelSpec=NeuralModels.get(checkpoint);
  modelBytes=await loadWeights(id,local);await makeSession(preference,id);
- if(!session.inputNames.includes('img0')||!session.inputNames.includes('img1')||!session.inputNames.includes('timestep')||!session.outputNames.includes('output'))throw Error('Unsupported model input/output signature');
- message(id,'ready',{provider});
+ if(session.inputNames.length!==3||!['img0','img1','timestep'].every(n=>session.inputNames.includes(n))||!session.outputNames.includes(modelSpec.output)){await session.release();session=null;throw Error('Unsupported '+modelSpec.label+' input/output signature')}
+ message(id,'ready',{provider,checkpoint:modelSpec.id});
 }
 async function infer(t0,t1,phase,W,H,w,h){
- const tm=new runtime.Tensor('float32',new Float32Array([phase]),[1]);let results;
+ const tm=new runtime.Tensor('float32',new Float32Array([phase]),modelSpec.time);let results;
  try{
   results=await session.run({img0:t0,img1:t1,timestep:tm});
-  const out=results.output;if(!out||out.dims.length!==4||out.dims[0]!==1||out.dims[1]!==3||out.dims[2]!==H||out.dims[3]!==W)throw Error('Unexpected RIFE output tensor shape');
+  const out=results[modelSpec.output];if(!out||out.dims.length!==4||out.dims[0]!==1||out.dims[1]!==3||out.dims[2]!==H||out.dims[3]!==W)throw Error('Unexpected RIFE output tensor shape');
   const data=await out.getData();return cropRgb(data,W,H,w,h);
  }finally{tm.dispose?.();if(results)for(const v of Object.values(results))v.dispose?.()}
 }
@@ -152,21 +153,21 @@ async function interpolate(id,first,second,w,h,count,radius='standard'){
  if(firstRGBA.length!==w*h*4||secondRGBA.length!==w*h*4)throw Error('Invalid neural image bytes');
  const resolved=radius==='auto'?autoRadius(firstRGBA,secondRGBA,w,h):{radius,reason:'manual radius'};
  const [iw,ih]=radiusSize(w,h,resolved.radius);
- message(id,'progress',{message:'RIFE '+resolved.radius+' · '+iw+'×'+ih+' model input'+(radius==='auto'?' · '+resolved.reason:'')});
- const a=padRgb(resizeRgbaArea(firstRGBA,w,h,iw,ih),iw,ih),b=padRgb(resizeRgbaArea(secondRGBA,w,h,iw,ih),iw,ih),W=a.W,H=a.H;
+ message(id,'progress',{message:modelSpec.label+' · '+resolved.radius+' · '+iw+'×'+ih+' model input'+(radius==='auto'?' · '+resolved.reason:'')});
+ const a=padRgb(resizeRgbaArea(firstRGBA,w,h,iw,ih),iw,ih,modelSpec.pad),b=padRgb(resizeRgbaArea(secondRGBA,w,h,iw,ih),iw,ih,modelSpec.pad),W=a.W,H=a.H;
  const t0=new runtime.Tensor('float32',a.data,[1,3,H,W]),t1=new runtime.Tensor('float32',b.data,[1,3,H,W]);
  try{
   for(let i=1;i<=count;i++){
    const phase=i/(count+1);let rgba;
    try{rgba=await infer(t0,t1,phase,W,H,iw,ih)}
    catch(e){if(provider==='wasm')throw e;message(id,'progress',{message:'WebGPU inference failed; retrying on WebAssembly…'});try{await session.release()}catch{}await makeSession('wasm',id);rgba=await infer(t0,t1,phase,W,H,iw,ih)}
-   message(id,'frame',{i,phase,width:iw,height:ih,pixels:rgba.buffer,provider,radius:resolved.radius,reason:resolved.reason},[rgba.buffer]);
+   message(id,'frame',{i,phase,width:iw,height:ih,pixels:rgba.buffer,provider,checkpoint:modelSpec.id,radius:resolved.radius,reason:resolved.reason},[rgba.buffer]);
   }
-  message(id,'done',{provider,radius:resolved.radius,width:iw,height:ih,reason:resolved.reason});
+  message(id,'done',{provider,checkpoint:modelSpec.id,radius:resolved.radius,width:iw,height:ih,reason:resolved.reason});
  }finally{t0.dispose?.();t1.dispose?.()}
 }
 self.onmessage=async e=>{
  const {id,type}=e.data;if(running){message(id,'error',{message:'Neural worker is busy.'});return}running=true;
- try{if(type==='init')await init(id,e.data.model,e.data.preference);else if(type==='interpolate')await interpolate(id,e.data.first,e.data.second,e.data.width,e.data.height,e.data.count,e.data.radius);else throw Error('Unsupported worker request')}
+ try{if(type==='init')await init(id,e.data.model,e.data.preference,e.data.checkpoint);else if(type==='interpolate')await interpolate(id,e.data.first,e.data.second,e.data.width,e.data.height,e.data.count,e.data.radius);else throw Error('Unsupported worker request')}
  catch(error){message(id,'error',{message:error?.message||String(error)})}finally{running=false}
 };
