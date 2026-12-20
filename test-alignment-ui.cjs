@@ -1,7 +1,7 @@
 // UI-controller test with real Canvas2D pixels and a small DOM fixture.
 const assert=require('node:assert/strict'),fs=require('node:fs'),{createCanvas}=require('@napi-rs/canvas'),FrameAlignment=require('./frame-alignment.js');
 const html=fs.readFileSync('index.html','utf8'),js=html.match(/<script>([\s\S]*)<\/script>/)[1];
-const source=js.slice(js.indexOf('function cover('),js.indexOf('function gray('))+js.slice(js.indexOf('function pairKey('),js.indexOf('function getFlows('))+js.slice(js.indexOf('const alignment={'),js.indexOf('initPaint();resize();syncSliders();',js.indexOf('const alignment={')));
+const source=js.slice(js.indexOf('function cover('),js.indexOf('function gray('))+js.slice(js.indexOf('function pairKey('),js.indexOf('function getFlows('))+js.slice(js.indexOf('const alignment={'),js.indexOf('// Portable projects.',js.indexOf('const alignment={')));
 class Element{
  constructor(value=''){this.value=value;this.textContent='';this.children=[];this.disabled=false;this.classList={contains:()=>true}}
  replaceChildren(){this.children=[];this.value=''}append(o){this.children.push(o);if(this.children.length===1)this.value=o.value}

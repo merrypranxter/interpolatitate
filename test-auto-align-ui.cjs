@@ -1,7 +1,7 @@
 // Isolated UI controller regression without a canvas/browser dependency.
 const assert=require('node:assert/strict'),fs=require('node:fs'),FrameAlignment=require('./frame-alignment.js');
 const js=fs.readFileSync('index.html','utf8').match(/<script>([\s\S]*)<\/script>/)[1];
-const source=js.slice(js.indexOf('const alignment={'),js.indexOf('initPaint();resize();syncSliders();',js.indexOf('const alignment={')));
+const source=js.slice(js.indexOf('const alignment={'),js.indexOf('// Portable projects.',js.indexOf('const alignment={')));
 const el={};
 function element(){return {value:'',disabled:false,textContent:'',style:{},classList:{contains:()=>false},append(){},replaceChildren(){},addEventListener(){},getContext(){return {drawImage(){},fillRect(){},getImageData(){return {data:new Uint8ClampedArray(96*96*4)}}}}}}
 const $=id=>el[id]??=element();$('alignView').value='moving';$('alignMix').value='.5';$('alignAutoMode').value='similarity';
