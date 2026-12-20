@@ -26,6 +26,14 @@
 .align-viewport canvas:active{cursor:grabbing}
 #recoveryActions[hidden]{display:none}
 .align-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.choreo-score{display:flex;gap:5px;overflow-x:auto;padding:5px 1px 8px;margin-top:5px}
+.choreo-score button{flex:none;min-width:68px;min-height:44px;padding:5px 8px;text-align:center;font-size:11px;line-height:1.15;border-bottom:3px solid var(--muted,#796886)}
+.choreo-score button[data-override="true"]{border-bottom-color:var(--cyan)}
+.choreo-score button[aria-pressed="true"]{border-color:var(--hot);background:#42274c;color:#ffdaff}
+.choreo-score button span{display:block;color:var(--dim);font-size:10px}
+.choreo-options summary{font-weight:800;cursor:pointer;padding:5px 0}
+.choreo-options .split,#transitions .split{grid-template-columns:repeat(2,minmax(0,1fr))}
+
 </style>
 </head>
 <body>
@@ -68,6 +76,20 @@
 <div class="field"><label for="transitionPair">Image pair</label><select id="transitionPair"></select></div>
 <button id="transitionPreview" class="full">Preview midpoint</button>
 <p class="hint" id="transitionSummary" role="status"></p>
+<div class="choreo-score" id="choreoScore" aria-label="Transition score"></div>
+<details class="group choreo-options" open>
+<summary>Sequence choreography</summary>
+<div class="split"><div class="field"><label for="choreoStyle">Motion arc</label><select id="choreoStyle"><option value="melt">Viscous tide</option><option value="pulse">Pulse / release</option><option value="fracture">Fault-line crescendo</option><option value="dream">Chromatic sleepwalk</option></select></div><div class="field"><label for="choreoMode">Engine policy</label><select id="choreoMode"><option value="hybrid">Hybrid: global + math</option><option value="global">Keep global playback</option><option value="math">All mathematical</option></select></div></div>
+<div class="field"><label for="choreoIntensity">Distortion intensity <output id="choreoIntensityValue">70%</output></label><input id="choreoIntensity" type="range" min="0" max="1" step=".01" value=".7"></div>
+<div class="split"><div class="field"><label for="choreoSeed">Seed</label><input id="choreoSeed" type="number" min="1" max="999999" step="1" value="13" inputmode="numeric"></div><div class="field"><label for="choreoScope">Apply to</label><select id="choreoScope"><option value="replace">Replace active profiles</option><option value="empty">Only unedited pairs</option></select></div></div>
+<div class="split"><button id="choreoRoll" class="primary">Roll new score</button><button id="choreoApply">Apply seed</button></div>
+<button id="choreoUndo" class="full" disabled>Undo last score</button>
+<p id="choreoStatus" class="hint" role="status">Roll a correlated rise and fall of effects. Hybrid keeps global playback on quieter links and uses math at crests. With pure RIFE, inherited links use timing only.</p>
+</details>
+<div class="group">
+<div class="group-title">Selected pair preset</div>
+<div class="split"><select aria-label="Pair preset" id="transitionPreset"><option value="continuity">Continuity</option><option value="liquid">Liquid plastic</option><option value="slip">Codec slippage</option><option value="plates">Fracture plates</option><option value="mosaic">Packet collapse</option><option value="rank">Luminance migration</option><option value="spectrum">Spectral apparition</option><option value="ghost">Ghost dissolve</option><option value="neural">Restore inheritance</option></select><button id="transitionApplyPreset">Apply to pair</button></div>
+</div>
 <div class="field"><label for="transitionCurve">Timing curve</label><select id="transitionCurve"><option value="">Follow global timing</option><option value="smooth">Smooth</option><option value="linear">Linear</option><option value="in">Accelerate</option><option value="out">Decelerate</option><option value="steps">Stepped</option></select></div>
 <div class="field"><label for="transitionEngine">Playback / morph engine</label><select id="transitionEngine"><option value="">Follow global playback (math / RIFE)</option><option value="flow">Optical flow</option><option value="mosaic">Mosaic</option><option value="vortex">Vortex</option><option value="crossfade">Crossfade</option><option value="rank">Rank transport</option><option value="voronoi">Voronoi plates</option><option value="fourier">Fourier morph</option></select></div>
 <label class="check"><input id="transitionCustom" type="checkbox"> Use custom effect settings</label>
@@ -251,6 +273,7 @@
 <script src="frame-alignment.js"></script>
 <script src="batch-alignment.js"></script>
 <script src="transition-profiles.js"></script>
+<script src="transition-choreography.js"></script>
 <script src="project-file.js"></script>
 <script src="recovery-store.js"></script>
 <script>
@@ -1869,7 +1892,55 @@ $('undoBatchAlignment').onclick=()=>{if(batchUndoValid())commitBatchEdits(batchA
 
 // Transition profiles UI. Selection is independent of the playhead, and editing
 // a specific link previews that link without invalidating cached flow/RIFE data.
-let transitionKey=null,transitionChoices=[];
+let transitionKey=null,transitionChoices=[],choreoUndo=null,choreoScoreSignature='';
+function choreoTopology(){return JSON.stringify([state.cycle,transitionChoices.map(s=>[s.key,s.d])])}
+function canUndoChoreo(){return !!choreoUndo&&choreoUndo.revision===state.profileRevision&&choreoUndo.topology===choreoTopology()}
+function refreshChoreoControls(){
+ const locked=state.exporting||!transitionChoices.length;
+ for(const id of ['choreoStyle','choreoMode','choreoIntensity','choreoSeed','choreoScope','choreoRoll','choreoApply','transitionPreset','transitionApplyPreset'])$(id).disabled=locked;
+ $('choreoUndo').disabled=locked||!canUndoChoreo();
+ if(choreoUndo&&!canUndoChoreo()){choreoUndo=null;$('choreoStatus').textContent='Score or sequence edited since the last roll. Current pair settings kept.';}
+ const rows=transitionChoices.map(s=>{const p=state.profiles.get(s.key);return {s,engine:p?.engine||'global',label:state.frames[s.a].name+' → '+state.frames[s.b].name,custom:!!p}});
+ const signature=JSON.stringify([rows,transitionKey,locked]);
+ if(signature===choreoScoreSignature)return;choreoScoreSignature=signature;
+ const host=$('choreoScore');host.replaceChildren();
+ for(const {s,engine,label,custom} of rows){
+  const btn=document.createElement('button');btn.type='button';btn.disabled=locked;btn.setAttribute('aria-pressed',String(s.key===transitionKey));btn.setAttribute('data-override',String(custom));
+  btn.title=label+' · '+engine;btn.setAttribute('aria-label',btn.title);
+  const number=document.createElement('span');number.textContent=(s.a+1)+' → '+(s.b+1);btn.append(number,document.createTextNode(engine==='global'?'Global':engine));
+  btn.onclick=()=>{if(state.exporting)return;transitionKey=s.key;refreshTransitions();previewTransition()};host.append(btn);
+ }
+}
+function applyChoreography(newSeed){
+ if(state.exporting||!transitionChoices.length)return;
+ try{
+  const seed=newSeed?1+Math.floor(Math.random()*999999):TransitionChoreography.seedValue(Number($('choreoSeed').value));
+  const options={seed,style:$('choreoStyle').value,mode:$('choreoMode').value,scope:$('choreoScope').value,intensity:Number($('choreoIntensity').value),edge:state.settings.edge,cycle:state.cycle};
+  const result=TransitionChoreography.plan(transitionChoices,state.profiles,options);
+  $('choreoSeed').value=String(seed);
+  if(!result.changed){$('choreoStatus').textContent='All active links already have profiles. Choose Replace active profiles to roll again.';return}
+  stop();const oldMap=state.profiles;state.profiles=result.map;state.profileRevision++;
+  choreoUndo={map:oldMap,revision:state.profileRevision,topology:choreoTopology()};
+  const crest=result.entries.filter(e=>!e.kept).reduce((best,e)=>!best||e.energy>best.energy?e:best,null);
+  if(crest)transitionKey=crest.key;
+  refreshTransitions();previewTransition();
+  $('choreoStatus').textContent='Seed '+seed+' · '+result.changed+' scored · '+result.kept+' kept · '+result.math+' explicit math / '+(transitionChoices.length-result.math)+' global links. Play the score.';
+ }catch(e){$('choreoStatus').textContent=e.message;status(e.message)}
+}
+$('choreoIntensity').oninput=e=>{$('choreoIntensityValue').textContent=Math.round(Number(e.target.value)*100)+'%'};
+$('choreoRoll').onclick=()=>applyChoreography(true);
+$('choreoApply').onclick=()=>applyChoreography(false);
+$('choreoUndo').onclick=()=>{
+ if(state.exporting||!canUndoChoreo())return;
+ stop();state.profiles=choreoUndo.map;choreoUndo=null;state.profileRevision++;refreshTransitions();resetFeedback();render();
+ $('choreoStatus').textContent='Previous transition profiles restored.';
+};
+$('transitionApplyPreset').onclick=()=>{
+ if(state.exporting||!transitionKey)return;
+ const local=state.profiles.get(transitionKey)?.effects;
+ try{editTransition(TransitionChoreography.preset($('transitionPreset').value,1,state.settings.seed,local?.edge||state.settings.edge))}
+ catch(e){status(e.message)}
+};
 function refreshTransitions(){
  transitionChoices=TransitionProfiles.choices(getSegments(),state.frames);
  let selected=transitionChoices.find(s=>s.key===transitionKey);
@@ -1888,6 +1959,7 @@ function refreshTransitions(){
  for(const k of Object.keys(defs)){const v=p.effects?.[k]??state.settings[k];$('transition_'+k).value=v;$('transition_'+k+'Val').textContent=v.toFixed(k==='seed'||k==='plateDensity'?0:2);$('transition_'+k).disabled=locked||!p.effects}
  const active=transitionChoices.filter(s=>state.profiles.has(s.key)).length;
  $('transitionSummary').textContent=(selected?selected.d.toFixed(2)+' s · '+(p.engine?'Local math engine': 'Global playback')+' · ': '')+active+' active / '+state.profiles.size+' saved profiles'+(selected&&state.cycle==='pingpong'?' · Duration shared with reverse link':'');
+ refreshChoreoControls();
 }
 function previewTransition(){const s=transitionChoices.find(s=>s.key===transitionKey);if(!s||state.exporting)return;stop();jump(s.offset+s.d*.5)}
 function editTransition(patch){

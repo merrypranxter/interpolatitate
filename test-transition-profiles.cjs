@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),fs=require('node:fs'),P=require('./transition-profiles.js');
+const assert=require('node:assert/strict'),fs=require('node:fs'),P=require('./transition-profiles.js'),C=require('./transition-choreography.js');
 const js=fs.readFileSync('index.html','utf8').match(/<script>([\s\S]*)<\/script>/)[1];
 const defaults=new Function(js.slice(js.indexOf('const DEFAULT='),js.indexOf('const MDEFAULT='))+'return DEFAULT')();
 const frames=[{id:15,duration:2,name:'A'},{id:9,duration:3,name:'B'},{id:3,duration:4,name:'C'}], [a,b,c]=frames, map=new Map();
@@ -26,7 +26,7 @@ const neuralState={active:true,lab:false,crisp:0,detail:0,motion:0},els=new Map(
 function $(id){if(!els.has(id))els.set(id,{value:'',checked:false,disabled:false,hidden:false,textContent:'',children:[],append(o){this.children.push(o)},replaceChildren(){this.children=[]}});return els.get(id)}
 const source=js.slice(js.indexOf('const defs='),js.indexOf('const neuralState='))+js.slice(js.indexOf('function getSegments('),js.indexOf('function renderPair('))+js.slice(js.indexOf('// Transition profiles UI.'),js.indexOf('// Portable projects.'));
 const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
-const context={state,neuralState,$,TransitionProfiles:P,clamp,document:{createElement:()=>({}),querySelector:()=>({click(){ui.refreshTransitions()}})},status:m=>calls.push(['status',m]),stop(){},jump(t){state.time=t},resetFeedback(){},confirm:()=>true,recording:null,neuralLabProgram:{},fbProgram:null,gl:{},findNeuralClip:()=>({clip:{}}),drawNeural:(a,b,t)=>calls.push(['rife',a.id,b.id,t]),drawNeuralLab:(a,b,t,c,s)=>calls.push(['lab',a.id,b.id,t,s.chaos]),renderPair:(a,b,t,s,curve)=>calls.push([s.engine,a.id,b.id,t,curve]),refreshNeuralUI(){}};
+const context={state,neuralState,$,TransitionProfiles:P,TransitionChoreography:C,clamp,document:{createElement:()=>({append(){},setAttribute(){}}),createTextNode:v=>v,querySelector:()=>({click(){ui.refreshTransitions()}})},status:m=>calls.push(['status',m]),stop(){},jump(t){state.time=t},resetFeedback(){},confirm:()=>true,recording:null,neuralLabProgram:{},fbProgram:null,gl:{},findNeuralClip:()=>({clip:{}}),drawNeural:(a,b,t)=>calls.push(['rife',a.id,b.id,t]),drawNeuralLab:(a,b,t,c,s)=>calls.push(['lab',a.id,b.id,t,s.chaos]),renderPair:(a,b,t,s,curve)=>calls.push([s.engine,a.id,b.id,t,curve]),refreshNeuralUI(){}};
 const ui=new Function(...Object.keys(context),source+'\nreturn {refreshTransitions,render,curve};')(...Object.values(context));
 ui.refreshTransitions();assert.equal($('transitionPair').children.length,3);assert.equal($('transitionPair').value,P.key(a,b));
 $('transitionEngine').onchange({target:{value:'fourier'}});$('transitionCurve').onchange({target:{value:'in'}});$('transitionCustom').onchange({target:{checked:true}});$('transition_chaos').oninput({target:{value:'1.5'}});
@@ -39,5 +39,17 @@ neuralState.lab=true;$('transitionCustom').onchange({target:{checked:true}});$('
 state.exporting=true;ui.refreshTransitions();assert($('transitionEngine').disabled);$('transitionEngine').onchange({target:{value:'rank'}});assert.equal(P.get(state.profiles,b,a).engine,null);
 state.exporting=false;$('transitionReset').onclick();assert(!state.profiles.has(P.key(b,a)));assert(state.profiles.has(P.key(a,b)));
 $('transitionClear').onclick();assert.equal(state.profiles.size,0);
-state.frames=[];ui.refreshTransitions();assert($('transitionPreview').disabled);
+// Real controller: apply score, fill-only, preview strip, undo, stale undo, preset.
+state.cycle='loop';state.selected=0;ui.refreshTransitions();
+$('choreoStyle').value='fracture';$('choreoMode').value='math';$('choreoScope').value='replace';$('choreoIntensity').value='.75';$('choreoSeed').value='321';
+const oldMap=state.profiles;$('choreoApply').onclick();
+assert.equal(state.profiles.size,3);assert.equal(oldMap.size,0);assert(!$('choreoUndo').disabled);assert.equal($('choreoScore').children.length,3);
+const score=JSON.stringify(P.serialize(state.profiles,frames));$('choreoUndo').onclick();assert.equal(state.profiles,oldMap);assert($('choreoUndo').disabled);
+$('choreoApply').onclick();assert.equal(JSON.stringify(P.serialize(state.profiles,frames)),score);
+$('choreoScore').children[1].onclick();assert.equal(state.time,3.5);assert.equal($('transitionPair').value,P.key(b,c));
+$('transitionPreset').value='plates';$('transitionApplyPreset').onclick();assert.equal(P.get(state.profiles,b,c).engine,'voronoi');assert($('choreoUndo').disabled);
+const hand=state.profiles.get(P.key(b,c));$('choreoScope').value='empty';$('choreoSeed').value='123';$('choreoApply').onclick();assert.equal(state.profiles.get(P.key(b,c)),hand);assert.match($('choreoStatus').textContent,/already have profiles/);
+$('transitionReset').onclick();$('choreoApply').onclick();assert.equal(state.profiles.size,3);assert(!$('choreoUndo').disabled);$('choreoUndo').onclick();assert(!state.profiles.has(P.key(b,c)));
+state.exporting=true;ui.refreshTransitions();assert($('choreoApply').disabled);const prior=state.profiles;$('choreoRoll').onclick();assert.equal(state.profiles,prior);state.exporting=false;
+state.frames=[];ui.refreshTransitions();assert($('transitionPreview').disabled);assert($('choreoRoll').disabled);
 console.log('PASS: directed overrides, inheritance, validation, remapping, max profiles, real UI controls and mixed mathematical/RIFE/Lab rendering, ping-pong phase, locks and resets.');
