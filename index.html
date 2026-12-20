@@ -20,6 +20,11 @@
 .audition-card[data-ready="true"]{border-color:var(--cyan)}
 .audition-stage{margin:10px 0}
 @media(max-width:480px){.audition-grid{gap:5px}.audition-card{padding:5px;gap:5px}.audition-card h3{font-size:11px}.audition-card button{min-height:42px;font-size:11px}}
+
+.align-viewport{position:relative;background:#090810;border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;justify-content:center;align-items:center;margin:10px 0}
+.align-viewport canvas{display:block;max-width:100%;width:auto;height:auto;max-height:440px;object-fit:contain;touch-action:none;cursor:grab}
+.align-viewport canvas:active{cursor:grabbing}
+.align-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 </style>
 </head>
 <body>
@@ -30,16 +35,32 @@
 <section class="viewer" aria-label="Morph preview"><div class="viewport" id="viewport"><canvas id="canvas" width="720" height="720"></canvas><canvas id="paintOverlay" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;display:none;z-index:2"></canvas><div class="empty" id="empty"><strong>Choose at least two images.</strong><p>Or load the demo to see the morph engine in action.</p></div></div>
 <div class="transport"><div class="transport-row"><div><button id="play" aria-label="Play">▶</button> <button id="rewind" aria-label="Return to beginning">↺</button></div><span class="time" id="clock">0.00 / 0.00 s</span><button id="still">PNG ↓</button></div><input id="scrub" type="range" min="0" max="1" value="0" step=".0001" aria-label="Timeline playhead"><div class="status" id="status" role="status">Ready.</div></div></section>
 <section class="control">
-<nav class="tabbar" aria-label="Editor sections"><button class="active" data-tab="sequence">Sequence</button><button data-tab="neural">Neural</button><button data-tab="audition">Audition</button><button data-tab="morph">Morph</button><button data-tab="abuse">Abuse</button><button data-tab="masks">Masks</button><button data-tab="temporal">Time Lab</button><button data-tab="feedback">Feedback</button><button data-tab="export">Export</button></nav>
+<nav class="tabbar" aria-label="Editor sections"><button class="active" data-tab="sequence">Sequence</button><button data-tab="align">Align</button><button data-tab="neural">Neural</button><button data-tab="audition">Audition</button><button data-tab="morph">Morph</button><button data-tab="abuse">Abuse</button><button data-tab="masks">Masks</button><button data-tab="temporal">Time Lab</button><button data-tab="feedback">Feedback</button><button data-tab="export">Export</button></nav>
 <div class="panel active" id="sequence">
 <h2>Keyframes <span class="pill" id="count">0</span></h2>
 <div id="drop" class="drop" role="button" tabindex="0">Drop pictures or tap to import</div>
 <div class="timeline" id="timeline"></div>
 <div class="hint">Tap a keyframe to jump to it. Reorder with the arrows or drag on desktop.</div>
+<button id="openAlignment" class="full">Align selected image</button>
 <div class="field"><label for="duration">Selected transition <output id="durationValue">2.0 s</output></label><input type="range" id="duration" min=".0625" max="10" value="2" step="any"></div>
 <div class="split"><button id="allDuration">Apply duration to all</button><button id="reverse">Reverse order</button></div>
 <div class="split"><div class="field"><label for="cycle">Playback</label><select id="cycle"><option value="loop">Seamless loop</option><option value="once">Once</option><option value="pingpong">Ping-pong</option></select></div><div class="field"><label for="curve">Timing curve</label><select id="curve"><option value="smooth">Smooth</option><option value="linear">Linear</option><option value="in">Accelerate</option><option value="out">Decelerate</option><option value="steps">Stepped</option></select></div></div>
 <div class="split"><div class="field"><label for="aspect">Aspect ratio</label><select id="aspect"><option value="1">Square 1:1</option><option value=".5625">Vertical 9:16</option><option value="1.7777778">Wide 16:9</option><option value=".75">Portrait 3:4</option><option value="1.3333333">Landscape 4:3</option></select></div><div class="field"><label for="fit">Image fit</label><select id="fit"><option value="cover">Fill / crop</option><option value="contain">Contain</option><option value="stretch">Stretch</option></select></div></div>
+</div>
+<div class="panel" id="align">
+<h2>Keyframe alignment</h2>
+<div class="field"><label for="alignFrame">Moving image</label><select id="alignFrame"><option value="">Import an image first</option></select></div>
+<div class="field"><label for="alignReference">Reference</label><select id="alignReference"><option value="">None</option></select></div>
+<div class="split"><div class="field"><label for="alignView">Comparison</label><select id="alignView"><option value="onion">Onion skin</option><option value="wipe">Split wipe</option><option value="difference">Difference</option><option value="moving">Moving only</option><option value="reference">Reference only</option></select></div><div class="field"><label for="alignMix">Overlay / wipe <output id="alignMixValue">50%</output></label><input id="alignMix" type="range" min="0" max="1" step=".01" value=".5"></div></div>
+<div class="align-viewport"><canvas id="alignCanvas" width="384" height="384" aria-label="Alignment preview; drag to move the selected image"></canvas></div>
+<p class="hint">Drag the moving image, or use the precise controls below. The reference is only an overlay; it never enters the render.</p>
+<div class="split"><div class="field"><label for="alignX">Horizontal <output id="alignXValue">0.0%</output></label><input id="alignX" type="range" min="-.75" max=".75" step=".001" value="0"></div><div class="field"><label for="alignY">Vertical <output id="alignYValue">0.0%</output></label><input id="alignY" type="range" min="-.75" max=".75" step=".001" value="0"></div></div>
+<div class="split"><div class="field"><label for="alignZoom">Scale <output id="alignZoomValue">1.00×</output></label><input id="alignZoom" type="range" min=".5" max="3" step=".005" value="1"></div><div class="field"><label for="alignAngle">Rotate <output id="alignAngleValue">0.0°</output></label><input id="alignAngle" type="range" min="-180" max="180" step=".25" value="0"></div></div>
+<div class="field"><label for="alignEdge">Exposed edges</label><select id="alignEdge"><option value="lock">Cover lock · no empty edges</option><option value="mirror">Mirror fill · keep scale</option><option value="matte">Matte · keep scale</option></select></div>
+<p id="alignCoverage" class="hint">Unedited frames retain the original image-fit setting.</p>
+<button id="applyAlignment" class="primary full" disabled>Apply alignment</button>
+<div class="align-buttons"><button id="resetAlignment" disabled>Reset draft</button><button id="discardAlignment" disabled>Discard draft</button><button id="undoAlignment" disabled>Undo last alignment</button></div>
+<p class="hint" id="alignStatus" role="status">Edits are a preview until you apply them. Only neural pairs touching the edited image need to regenerate.</p>
 </div>
 <div class="panel" id="neural">
 <h2>Neural morph · RIFE</h2>
@@ -170,6 +191,7 @@
 <script src="offline-export.js"></script>
 <script src="neural-models.js"></script>
 <script src="neural-audition.js"></script>
+<script src="frame-alignment.js"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), canvas=$('canvas'), clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
@@ -499,7 +521,7 @@ function initFeedbackGL(){
 }
 try{initFeedbackGL()}catch(e){console.warn('Feedback unavailable',e);fbProgram=null}
 function resetFeedback(){fbValid=false;fbLastTime=null;fbSignature=''}
-function feedbackKey(){return [neuralState.checkpoint,neuralState.active,neuralState.lab,neuralState.temporal,neuralState.motion,neuralState.crisp,neuralState.detail,state.cycle,state.curve,state.aspect,state.fit,state.frames.map(f=>f.id+':'+f.duration).join(','),JSON.stringify(state.settings),JSON.stringify(state.feedback),JSON.stringify(state.mask),paintVersion].join('|')}
+function feedbackKey(){return [neuralState.checkpoint,neuralState.active,neuralState.lab,neuralState.temporal,neuralState.motion,neuralState.crisp,neuralState.detail,state.cycle,state.curve,state.aspect,state.fit,state.frames.map(f=>FrameAlignment.token(f)+':'+f.duration).join(','),JSON.stringify(state.settings),JSON.stringify(state.feedback),JSON.stringify(state.mask),paintVersion].join('|')}
 function ensureFeedbackBuffers(){
  if(fbWidth===out.width&&fbHeight===out.height)return;
  fbWidth=out.width;fbHeight=out.height;
@@ -534,6 +556,12 @@ function sizeFor(long){let a=state.aspect;return a>=1?[long,Math.round(long/a/2)
 function resize(long=state.previewLong){const [w,h]=sizeFor(long);if(out.width!==w||out.height!==h){out.width=w;out.height=h;resetFeedback();if(gl)gl.viewport(0,0,w,h);refreshPaintOverlay(true)}}
 function makeCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
 function cover(img,w,h,c=makeCanvas(w,h)){if(c.width!==w)c.width=w;if(c.height!==h)c.height=h;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#090810';ctx.fillRect(0,0,w,h);const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;if(state.fit==='stretch')ctx.drawImage(img,0,0,w,h);else{const s=state.fit==='contain'?Math.min(w/iw,h/ih):Math.max(w/iw,h/ih);ctx.drawImage(img,(w-iw*s)/2,(h-ih*s)/2,iw*s,ih*s)}return c}
+function coverFrame(frame,w,h,c=makeCanvas(w,h),override=frame.alignment){
+ const transform=FrameAlignment.canonical(override);
+ if(!transform)return cover(frame.img,w,h,c);
+ if(c.width!==w)c.width=w;if(c.height!==h)c.height=h;
+ FrameAlignment.draw(c.getContext('2d',{willReadFrequently:true}),frame.img,w,h,state.fit,transform,makeCanvas);return c;
+}
 function gray(c){const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;const g=new Float32Array(c.width*c.height);for(let i=0;i<g.length;i++)g[i]=(.299*data[4*i]+.587*data[4*i+1]+.114*data[4*i+2])/255;return g}
 function down(g,w,h){let nw=Math.max(1,w>>1),nh=Math.max(1,h>>1),a=new Float32Array(nw*nh);for(let y=0;y<nh;y++)for(let x=0;x<nw;x++){let i=2*y*w+2*x;a[y*nw+x]=(g[i]+g[i+1]+g[i+w]+g[i+w+1])*.25}return{g:a,w:nw,h:nh}}
 // Coarse-to-fine block correspondence, local contrast robust patch cost plus displacement prior.
@@ -562,20 +590,20 @@ function estimate(A,B,w,h){const levels=[{a:A,b:B,w,h}];for(let n=0;n<2;n++){con
  }return{data:rgba,w:gw,h:gh}
 }
 function blankFlow(){return{data:new Uint8Array([128,128,0,255]),w:1,h:1}}
-function pairKey(a,b){return a.id+'>'+b.id+'|'+state.aspect+'|'+state.fit}
+function pairKey(a,b){return FrameAlignment.token(a)+'>'+FrameAlignment.token(b)+'|'+state.aspect+'|'+state.fit}
 function getFlows(a,b){
  if(a===b)return{fa:blankFlow(),fb:blankFlow()};
  const key=pairKey(a,b),reverse=pairKey(b,a);
  if(flowCache.has(key))return flowCache.get(key);
  if(flowCache.has(reverse)){const p=flowCache.get(reverse);return{fa:p.fb,fb:p.fa}}
- const [w,h]=sizeFor(256).map(n=>Math.max(32,Math.round(n/4)*4));const ga=gray(cover(a.img,w,h)),gb=gray(cover(b.img,w,h));
+ const [w,h]=sizeFor(256).map(n=>Math.max(32,Math.round(n/4)*4));const ga=gray(coverFrame(a,w,h)),gb=gray(coverFrame(b,w,h));
  const f={fa:estimate(ga,gb,w,h),fb:estimate(gb,ga,w,h)};flowCache.set(key,f);return f;
 }
 function makePair(a,b){
- if(a===b)return {a:cover(a.img,...sizeFor(1080)),b:null,fa:blankFlow(),fb:blankFlow()};
+ if(a===b)return {a:coverFrame(a,...sizeFor(1080)),b:null,fa:blankFlow(),fb:blankFlow()};
  const key=pairKey(a,b);if(cached.has(key)){const p=cached.get(key);cached.delete(key);cached.set(key,p);return p}
  const reverse=pairKey(b,a);if(cached.has(reverse)){const p=cached.get(reverse);return{a:p.b,b:p.a,fa:p.fb,fb:p.fa}}
- const p={a:cover(a.img,...sizeFor(1440)),b:cover(b.img,...sizeFor(1440)),...getFlows(a,b)};
+ const p={a:coverFrame(a,...sizeFor(1440)),b:coverFrame(b,...sizeFor(1440)),...getFlows(a,b)};
  cached.set(key,p);while(cached.size>3)cached.delete(cached.keys().next().value);return p
 }
 function upload(p){if(!gl)return;for(const [i,n] of ['a','b','fa','fb'].entries()){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex[n]);if(i<2)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,p[n]||p.a);else{let f=p[n];gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,f.w,f.h,0,gl.RGBA,gl.UNSIGNED_BYTE,f.data)}}}
@@ -601,7 +629,7 @@ function encodeRank(map,n){
  return {data,w:n,h:n};
 }
 function normalizedPixels(frame,n){
- const view=cover(frame.img,...sizeFor(n)),c=makeCanvas(n,n),ctx=c.getContext('2d',{willReadFrequently:true});
+ const view=coverFrame(frame,...sizeFor(n)),c=makeCanvas(n,n),ctx=c.getContext('2d',{willReadFrequently:true});
  ctx.drawImage(view,0,0,n,n);return ctx.getImageData(0,0,n,n).data;
 }
 function lumaGrid(pixels){const out=new Float32Array(pixels.length/4);for(let i=0;i<out.length;i++)out[i]=(.299*pixels[i*4]+.587*pixels[i*4+1]+.114*pixels[i*4+2])/255;return out}
@@ -713,7 +741,7 @@ function invalidate(){cached.clear();flowCache.clear();rankCache.clear();spectru
 function jump(t){state.time=clamp(t,0,total());resetFeedback();render();refreshTransport()}
 function startOf(i){return state.frames.slice(0,i).reduce((s,f)=>s+f.duration,0)}
 function select(i){state.selected=clamp(i,0,Math.max(0,state.frames.length-1));renderTimeline();jump(startOf(state.selected))}
-function renderTimeline(){refreshAudition();$('count').textContent=state.frames.length;$('timeline').replaceChildren();for(const [i,f] of state.frames.entries()){const el=document.createElement('div');el.className='frame'+(i===state.selected?' selected':'');el.draggable=true;const img=document.createElement('img');img.src=f.thumb;img.alt=f.name;img.onclick=()=>{if(state.exporting)return;stop();select(i)};const info=document.createElement('div');info.className='frame-info';const label=document.createElement('span');label.className='frame-name';label.textContent=(i+1)+' · '+f.duration.toFixed(2)+'s · '+f.name;const actions=document.createElement('div');actions.className='frame-actions';
+function renderTimeline(){refreshAudition();refreshAlignment();$('count').textContent=state.frames.length;$('timeline').replaceChildren();for(const [i,f] of state.frames.entries()){const el=document.createElement('div');el.className='frame'+(i===state.selected?' selected':'');el.draggable=true;const img=document.createElement('img');img.src=f.thumb;img.alt=f.name;img.onclick=()=>{if(state.exporting)return;stop();select(i)};const info=document.createElement('div');info.className='frame-info';const label=document.createElement('span');label.className='frame-name';label.textContent=(i+1)+' · '+f.duration.toFixed(2)+'s · '+f.name+(f.alignment?' · aligned':'');const actions=document.createElement('div');actions.className='frame-actions';
  for(const [icon,name,act] of [['←','Move earlier',()=>move(i,i-1)],['→','Move later',()=>move(i,i+1)],['×','Remove',()=>remove(i)]]){const k=document.createElement('button');k.textContent=icon;k.title=name;k.setAttribute('aria-label',name+' '+f.name);k.disabled=(name==='Move earlier'&&i===0)||(name==='Move later'&&i===state.frames.length-1);k.onclick=act;actions.append(k)}
  info.append(label,actions);el.append(img,info);el.ondragstart=e=>e.dataTransfer.setData('text/plain',String(i));el.ondragover=e=>e.preventDefault();el.ondrop=e=>{e.preventDefault();e.stopPropagation();if(!e.dataTransfer.files.length){const x=Number(e.dataTransfer.getData('text/plain'));if(Number.isInteger(x))move(x,i)}};$('timeline').append(el)}
  const f=state.frames[state.selected];$('duration').disabled=!f;$('duration').value=f?.duration||2;$('durationValue').textContent=(f?.duration||2).toFixed(2)+' s';refreshTransport()}
@@ -733,7 +761,7 @@ $('add').onclick=()=>$('files').click();$('files').onchange=e=>addFiles(e.target
 $('duration').oninput=e=>{const f=state.frames[state.selected];if(!f||state.exporting)return;f.duration=Math.max(.0625,Math.round(Number(e.target.value)*16)/16);e.target.value=f.duration;$('durationValue').textContent=f.duration.toFixed(2)+' s';state.duration=total();refreshTransport()};$('duration').onchange=()=>{renderTimeline();jump(state.time)}
 $('allDuration').onclick=()=>{if(state.exporting)return;const d=state.frames[state.selected]?.duration;if(!d)return;state.frames.forEach(f=>f.duration=d);renderTimeline();jump(state.time)}
 $('reverse').onclick=()=>{if(!state.exporting){state.frames.reverse();select(0)}}
-for(const k of ['cycle','curve','aspect','fit'])$(k).onchange=e=>{if(state.exporting)return;stop();state[k]=k==='aspect'?Number(e.target.value):e.target.value;if(k==='aspect'||k==='fit'){invalidate();resize()}jump(state.time);if(k==='aspect')refreshExportFormats();refreshAudition()}
+for(const k of ['cycle','curve','aspect','fit'])$(k).onchange=e=>{if(state.exporting)return;stop();state[k]=k==='aspect'?Number(e.target.value):e.target.value;if(k==='aspect'||k==='fit'){invalidate();resize()}jump(state.time);if(k==='aspect')refreshExportFormats();refreshAudition();refreshAlignment(true)}
 $('scrub').oninput=e=>{if(!state.exporting){stop();jump(Number(e.target.value)*total())}};$('rewind').onclick=()=>{if(!state.exporting){stop();jump(0)}};
 $('play').onclick=()=>{if(state.frames.length<2||state.exporting)return;if(state.playing)stop();else{stopAudition();if(state.time>=total())jump(0);state.playing=true;lastTime=performance.now();refreshTransport()}};
 function tick(now){if(state.playing&&!state.exporting){const dt=Math.min(.15,(now-lastTime)/1000);lastTime=now;let t=state.time+dt,d=total();if(t>=d){if(state.cycle==='once'){state.time=d;stop()}else state.time=t%d}else state.time=t;render();refreshTransport()}requestAnimationFrame(tick)}
@@ -749,7 +777,7 @@ $('resetAbuse').onclick=()=>{if(state.exporting)return;for(const k of abuse)stat
 const presets={clean:{},viscous:{engine:'vortex',strength:1.5,curl:1.2,stretch:.75,chaos:.25,chromatic:.15},blocks:{engine:'mosaic',strength:2.2,blocks:1,chaos:.75,drift:.45,spectral:.15},fissure:{strength:1.7,blocks:.8,drift:1.4,stretch:.5,chaos:.65,chromatic:.4},rankfall:{engine:'rank',strength:1.2,rankLocality:.12,blend:.7,chaos:.15},plates:{engine:'voronoi',strength:1.5,plateDensity:11,plateSpin:1.4,blocks:.25,drift:.35},fourier:{engine:'fourier',frequencyMix:1,frequencyDetail:.65,blend:.7}};
 for(const btn of document.querySelectorAll('[data-preset]'))btn.onclick=()=>{if(state.exporting)return;state.settings={...DEFAULT,...presets[btn.dataset.preset],edge:state.settings.edge};syncSliders();status(btn.textContent.trim().split(/\n/)[0]+' loaded.')}
 $('mutate').onclick=()=>{if(state.exporting)return;for(const k of abuse){const [,lo,hi,step]=defs[k];state.settings[k]=k==='seed'?1+Math.floor(Math.random()*999):Math.round((lo+Math.random()*(hi-lo)*.75)/step)*step}state.settings.curl=Math.random()*1.6;state.settings.strength=.65+Math.random()*1.8;syncSliders();status('Mutation '+state.settings.seed+' applied.')}
-for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{for(const t of document.querySelectorAll('[data-tab]'))t.classList.toggle('active',t===b);for(const p of document.querySelectorAll('.panel'))p.classList.toggle('active',p.id===b.dataset.tab);refreshPaintOverlay();if(b.dataset.tab==='audition')refreshAudition();else{stopAudition();audition.stages.clear()}}
+for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{for(const t of document.querySelectorAll('[data-tab]'))t.classList.toggle('active',t===b);for(const p of document.querySelectorAll('.panel'))p.classList.toggle('active',p.id===b.dataset.tab);refreshPaintOverlay();if(b.dataset.tab==='audition')refreshAudition();else{stopAudition();audition.stages.clear()}if(b.dataset.tab==='align')refreshAlignment(true);else endAlignmentDrag()}
 const types=[['video/mp4;codecs=avc1.42E01E','Live · MP4 (H.264)'],['video/mp4','Live · MP4'],['video/webm;codecs=vp9','Live · WebM (VP9)'],['video/webm;codecs=vp8','Live · WebM (VP8)'],['video/webm','Live · WebM']];
 const liveFormats=typeof MediaRecorder!=='undefined'&&out.captureStream?types.filter(([mime])=>MediaRecorder.isTypeSupported(mime)):[];
 let formats=[],formatProbe=false,formatRevision=0;
@@ -775,7 +803,7 @@ for(const id of ['resolution','fps','bitrate'])$(id).onchange=refreshExportForma
 $('format').onchange=exportInfo;
 function download(blob,name){const link=document.createElement('a'),url=URL.createObjectURL(blob);link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 $('still').onclick=()=>{if(!state.frames.length||state.exporting)return;stop();render();out.toBlob(blob=>{if(blob)download(blob,'interpolatitate-'+Date.now()+'.png')},'image/png')}
-function setLocked(on,kind="export"){state.exporting=on;if(on)stopAudition();for(const el of document.querySelectorAll('.control input,.control select,.control button:not([data-tab]),header button,#scrub,#rewind')){if(el.id!=='cancelExport'&&el.id!=='cancelRecursion'&&el.id!=='cancelNeural'&&el.id!=='cancelAudition')el.disabled=on}if(!on)renderTimeline();$('cancelExport').style.display=on&&kind==='export'?'block':'none';$('cancelRecursion').style.display=on&&kind==='bake'?'block':'none';$('cancelNeural').style.display=on&&kind==='neural'?'block':'none';$('cancelAudition').style.display=on&&kind==='audition'?'block':'none';refreshTransport();refreshFeedbackAvailability();refreshMaskAvailability();refreshAudition()}
+function setLocked(on,kind="export"){state.exporting=on;if(on){stopAudition();endAlignmentDrag()}for(const el of document.querySelectorAll('.control input,.control select,.control button:not([data-tab]),header button,#scrub,#rewind')){if(el.id!=='cancelExport'&&el.id!=='cancelRecursion'&&el.id!=='cancelNeural'&&el.id!=='cancelAudition')el.disabled=on}if(!on)renderTimeline();$('cancelExport').style.display=on&&kind==='export'?'block':'none';$('cancelRecursion').style.display=on&&kind==='bake'?'block':'none';$('cancelNeural').style.display=on&&kind==='neural'?'block':'none';$('cancelAudition').style.display=on&&kind==='audition'?'block':'none';refreshTransport();refreshFeedbackAvailability();refreshMaskAvailability();refreshAudition();refreshAlignment()}
 $('cancelExport').onclick=()=>{if(recording){recording.cancelled=true;recording.abort?.();status('Cancelling export…')}};
 $('renderVideo').onclick=async()=>{
  if(state.exporting||busy||state.frames.length<2||!formats.length||formatProbe)return;stop();const old=state.time,d=total(),fps=Number($('fps').value),res=Number($('resolution').value),mime=$('format').value,bitrate=Number($('bitrate').value);const offline=mime.startsWith('offline:');setLocked(true);const job={cancelled:false,offline,abort:null};recording=job;let stream,rec;
@@ -849,7 +877,7 @@ $('bakeRecursion').onclick=async()=>{
   const s=genSettings(base,level,++serial,mutation);
   renderPair(a,b,.5,s);
   const c=makeCanvas(out.width,out.height),ctx=c.getContext('2d');ctx.drawImage(out,0,0);
-  if(ancestor&&bleed>0){ctx.globalAlpha=bleed;ctx.drawImage(ancestor.img,0,0,c.width,c.height);ctx.globalAlpha=1}
+  if(ancestor&&bleed>0){ctx.globalAlpha=bleed;ctx.drawImage(coverFrame(ancestor,c.width,c.height),0,0,c.width,c.height);ctx.globalAlpha=1}
   const f={id:++uid,img:c,name:'Recursive '+serial,thumb:cover(c,128,96).toDataURL('image/jpeg',.75),duration,generated:true};
   completed++;return f;
  }
@@ -1097,7 +1125,7 @@ function drawNeural(a,b,t,found){
   const endpoint=index===0?a:index===count+1?b:null;
   const rgb=endpoint?null:clip.frames[found.reverse?count-index:index-1];
   let image=null;
-  if(endpoint){const [w,h]=sizeFor(Math.max(out.width,out.height));image=cover(endpoint.img,w,h,neuralCanvas(slot,w,h))}
+  if(endpoint){const [w,h]=sizeFor(Math.max(out.width,out.height));image=coverFrame(endpoint,w,h,neuralCanvas(slot,w,h))}
   else if(!gl){image=neuralCanvas(slot,clip.w,clip.h);image.getContext('2d').putImageData(new ImageData(unpackRGB(rgb),clip.w,clip.h),0,0)}
   if(gl){
    gl.activeTexture(gl.TEXTURE0+slot);gl.bindTexture(gl.TEXTURE_2D,tex[slot?'b':'a']);
@@ -1168,7 +1196,7 @@ function motionLumaRGB(rgb,w,h,W,H){
  return out;
 }
 function endpointLuma(frame,w,h){
- const rgba=cover(frame.img,w,h,neuralCanvas(0,w,h)).getContext('2d').getImageData(0,0,w,h).data;
+ const rgba=coverFrame(frame,w,h,neuralCanvas(0,w,h)).getContext('2d').getImageData(0,0,w,h).data;
  return motionLumaRGB(packRGB(rgba),w,h,w,h);
 }
 function validateMotion(result,count){
@@ -1185,7 +1213,7 @@ function drawNeuralLab(a,b,t,found){
   const layout=neuralAtlasLayout(clip.w,clip.h,clip.frames.length,gl.getParameter(gl.MAX_TEXTURE_SIZE));
   // The atlas holds only interior samples. Endpoint originals stay in their own full-resolution textures.
   for(const [slot,frame] of [a,b].entries()){
-   const image=cover(frame.img,out.width,out.height,neuralCanvas(slot,out.width,out.height));
+   const image=coverFrame(frame,out.width,out.height,neuralCanvas(slot,out.width,out.height));
    gl.activeTexture(gl.TEXTURE0+slot);gl.bindTexture(gl.TEXTURE_2D,tex[slot?'b':'a']);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
   }
   // Store the two signed displacement vectors in the four independent RGBA channels.
@@ -1305,7 +1333,7 @@ $('generateNeural').onclick=async()=>{
   let completed=plan.pairs.filter(p=>findNeuralClip(p.a,p.b,plan)).length*neuralState.samples;
   for(const {a,b} of plan.pairs){
    if(job.cancelled)throw Error('Cancelled');if(findNeuralClip(a,b,plan))continue;
-   const source=neuralCanvas(0,plan.w,plan.h),first=cover(a.img,plan.w,plan.h,source).getContext('2d').getImageData(0,0,plan.w,plan.h).data,second=cover(b.img,plan.w,plan.h,source).getContext('2d').getImageData(0,0,plan.w,plan.h).data,frames=[];
+   const source=neuralCanvas(0,plan.w,plan.h),first=coverFrame(a,plan.w,plan.h,source).getContext('2d').getImageData(0,0,plan.w,plan.h).data,second=coverFrame(b,plan.w,plan.h,source).getContext('2d').getImageData(0,0,plan.w,plan.h).data,frames=[];
    status('Generating neural sample '+(completed+1)+' / '+plan.generated+'…');
    let actual=null;
    const done=await neuralRequest(job,'interpolate',{first:first.buffer,second:second.buffer,width:plan.w,height:plan.h,count:neuralState.samples,radius:neuralState.radius},[first.buffer,second.buffer],d=>{
@@ -1436,7 +1464,7 @@ async function runAudition(){
  const file=$('neuralFile').files?.[0],localFile=file?{id:neuralState.checkpoint,file}:null,preference=neuralState.preference;
  const job={cancelled:false,current:null};audition.job=job;setLocked(true,'audition');
  try{
-  if(!audition.sources)audition.sources={a:cover(p.pair.a.img,p.w,p.h),b:cover(p.pair.b.img,p.w,p.h)};
+  if(!audition.sources)audition.sources={a:coverFrame(p.pair.a,p.w,p.h),b:coverFrame(p.pair.b,p.w,p.h)};
   const result=await NeuralAudition.run({results:audition.results,job,load:id=>loadAuditionModel(id,p,job,localFile,preference),
    onStart(id){audition.pending=id;audition.errors.delete(id);auditionMessage('Starting '+NeuralModels.get(id).label+'…');refreshAuditionControls()},
    onResult(id){audition.pending=null;refreshAuditionControls();drawAudition()},
@@ -1471,6 +1499,142 @@ for(const button of document.querySelectorAll('[data-use-audition]'))button.oncl
  const radius=audition.plan.radius;chooseNeural('checkpoint',id);chooseNeural('radius',radius);
  document.querySelector('[data-tab="neural"]').click();status(NeuralModels.get(id).label+' · '+radius+' selected. Generate neural transitions to apply to the full sequence.');
 };
+
+// Alignment editor: draft transforms never enter source normalization until Apply.
+const alignment={frameId:null,referenceId:null,revision:null,listKey:'',draft:FrameAlignment.normalize(null),moving:null,reference:null,referenceKey:'',drag:null,undo:null,serial:0};
+const alignInputs={alignX:'x',alignY:'y',alignZoom:'zoom',alignAngle:'angle',alignEdge:'edge'};
+function alignmentFrame(){return state.frames.find(f=>f.id===alignment.frameId)}
+function alignmentReference(){return state.frames.find(f=>f.id===alignment.referenceId&&f.id!==alignment.frameId)}
+function alignmentDirty(){const f=alignmentFrame();return !!f&&!FrameAlignment.same(f.alignment,alignment.draft)}
+function alignmentStatus(message){$('alignStatus').textContent=message}
+function endAlignmentDrag(){
+ const drag=alignment.drag;alignment.drag=null;
+ if(drag){const c=$('alignCanvas');try{if(c.hasPointerCapture(drag.id))c.releasePointerCapture(drag.id)}catch{}}
+}
+function loadAlignmentFrame(id){
+ endAlignmentDrag();const f=state.frames.find(f=>f.id===id);
+ alignment.frameId=f?.id??null;alignment.revision=f?.alignRev||0;alignment.draft=FrameAlignment.normalize(f?.alignment);alignment.referenceKey='';
+ if(!f)alignment.referenceId=null;
+ else if(!state.frames.some(r=>r.id===alignment.referenceId&&r.id!==f.id)){const i=state.frames.indexOf(f);alignment.referenceId=state.frames[i-1]?.id??state.frames[i+1]?.id??null}
+}
+function selectAlignmentFrame(id,ask=true){
+ if(state.exporting)return false;
+ if(id===alignment.frameId)return true;
+ if(ask&&alignmentDirty()&&!confirm('Discard the unapplied alignment draft?'))return false;
+ loadAlignmentFrame(id);alignmentStatus('Edit the draft, then apply when the subjects line up.');refreshAlignment(true);return true;
+}
+function refreshAlignment(force=false){
+ const f=alignmentFrame(),selected=state.frames[state.selected];
+ if(!f||alignment.revision!==(f.alignRev||0))loadAlignmentFrame(f?.id??selected?.id??null);
+ const current=alignmentFrame(),listKey=JSON.stringify(state.frames.map(f=>[f.id,f.name]));
+ const movingSelect=$('alignFrame'),referenceSelect=$('alignReference');
+ if(listKey!==alignment.listKey||force){
+  alignment.listKey=listKey;movingSelect.replaceChildren();referenceSelect.replaceChildren();
+  const none=document.createElement('option');none.value='';none.textContent='None';referenceSelect.append(none);
+  if(!state.frames.length){const opt=document.createElement('option');opt.value='';opt.textContent='Import an image first';movingSelect.append(opt)}
+  for(const [i,f] of state.frames.entries()){
+   const opt=document.createElement('option');opt.value=String(f.id);opt.textContent=(i+1)+' · '+f.name;movingSelect.append(opt);
+   if(f.id!==alignment.frameId){const ref=document.createElement('option');ref.value=String(f.id);ref.textContent=opt.textContent;referenceSelect.append(ref)}
+  }
+ }
+ movingSelect.value=current?String(current.id):'';
+ if(alignment.referenceId!==null&&!alignmentReference())alignment.referenceId=null;
+ referenceSelect.value=alignmentReference()?String(alignment.referenceId):'';
+ syncAlignmentControls();
+ if($('align').classList.contains('active')||force)drawAlignment();
+}
+function syncAlignmentControls(){
+ const f=alignmentFrame(),ref=alignmentReference(),locked=state.exporting||busy,dirty=alignmentDirty();
+ $('openAlignment').disabled=locked||!state.frames.length;
+ $('alignFrame').disabled=locked||!f;$('alignReference').disabled=locked||state.frames.length<2;
+ $('alignView').disabled=locked||!ref;$('alignMix').disabled=locked||!ref||!['onion','wipe'].includes($('alignView').value);
+ for(const [id,key] of Object.entries(alignInputs)){$(id).disabled=locked||!f;$(id).value=String(alignment.draft[key])}
+ $('alignXValue').textContent=(alignment.draft.x*100).toFixed(1)+'%';
+ $('alignYValue').textContent=(alignment.draft.y*100).toFixed(1)+'%';
+ $('alignZoomValue').textContent=alignment.draft.zoom.toFixed(2)+'×';
+ $('alignAngleValue').textContent=alignment.draft.angle.toFixed(1)+'°';
+ $('alignMixValue').textContent=Math.round(Number($('alignMix').value)*100)+'%';
+ $('applyAlignment').disabled=locked||!dirty;$('discardAlignment').disabled=locked||!dirty;
+ $('resetAlignment').disabled=locked||!f||FrameAlignment.same(alignment.draft,null);
+ const undo=alignment.undo,undoFrame=undo&&state.frames.find(f=>f.id===undo.id);
+ if(undo&&!undoFrame)alignment.undo=null;
+ $('undoAlignment').disabled=locked||!undoFrame||undoFrame.alignRev!==undo.after;
+}
+function drawAlignment(){
+ const c=$('alignCanvas'),f=alignmentFrame(),ref=alignmentReference(),[w,h]=sizeFor(384);
+ if(c.width!==w)c.width=w;if(c.height!==h)c.height=h;
+ const ctx=c.getContext('2d');ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#090810';ctx.fillRect(0,0,w,h);
+ if(!f){$('alignCoverage').textContent='Import a moving image first.';return}
+ const draft=FrameAlignment.canonical(alignment.draft),moving=alignment.moving||=makeCanvas(w,h);
+ coverFrame(f,w,h,moving,draft);
+ const view=$('alignView').value,opacity=Number($('alignMix').value);
+ if(ref&&view!=='moving'){
+  const reference=alignment.reference||=makeCanvas(w,h),key=[FrameAlignment.token(ref),w,h,state.fit].join('|');
+  if(alignment.referenceKey!==key){coverFrame(ref,w,h,reference);alignment.referenceKey=key}
+  if(view==='reference')ctx.drawImage(reference,0,0);
+  else if(view==='wipe'){
+   ctx.drawImage(moving,0,0);const x=Math.round(w*opacity);ctx.save();ctx.beginPath();ctx.rect(0,0,x,h);ctx.clip();ctx.drawImage(reference,0,0);ctx.restore();
+   if(x>0&&x<w){ctx.fillStyle='#6ceff0';ctx.fillRect(x-1,0,2,h)}
+  }else if(view==='difference'){ctx.drawImage(reference,0,0);ctx.globalCompositeOperation='difference';ctx.drawImage(moving,0,0);ctx.globalCompositeOperation='source-over'}
+  else{ctx.drawImage(reference,0,0);ctx.globalAlpha=opacity;ctx.drawImage(moving,0,0);ctx.globalAlpha=1}
+ }else ctx.drawImage(moving,0,0);
+ if(!draft){$('alignCoverage').textContent='Original placement · current image fit preserved.';return}
+ const g=FrameAlignment.geometry(f.img.naturalWidth||f.img.width,f.img.naturalHeight||f.img.height,w,h,state.fit,draft);
+ $('alignCoverage').textContent=g.mirrorFallback?'Mirror count is excessive for this thin image; cover lock used · effective scale '+g.zoom.toFixed(2)+'×.':g.align.edge==='lock'&&g.zoom>draft.zoom+.001?'Cover lock raised the scale to '+g.zoom.toFixed(2)+'× to fill the edges.':'Effective scale '+g.zoom.toFixed(2)+'× · '+(g.align.edge==='mirror'?'reflected pixels fill exposed edges (pattern cells capped at 1024 px)':g.align.edge==='matte'?'exposed areas use the dark matte':'full coverage of opaque source pixels')+'.';
+}
+function changeAlignment(key,value){
+ if(state.exporting||!alignmentFrame())return;
+ alignment.draft=FrameAlignment.normalize({...alignment.draft,[key]:value});syncAlignmentControls();drawAlignment();
+ alignmentStatus(alignmentDirty()?'Unapplied draft. Apply to update the keyframe and affected neural pairs.':'Draft matches the saved alignment.');
+}
+function commitAlignment(frame,draft,remember=true){
+ if(state.exporting||busy||!frame||FrameAlignment.same(frame.alignment,draft))return false;
+ stop();endAlignmentDrag();
+ const before=FrameAlignment.canonical(frame.alignment),after=FrameAlignment.canonical(draft);
+ frame.alignment=after?Object.freeze(after):null;frame.alignRev=++alignment.serial;
+ if(remember)alignment.undo={id:frame.id,before,after:frame.alignRev};else alignment.undo=null;
+ frame.thumb=coverFrame(frame,...sizeFor(128)).toDataURL('image/jpeg',.75);
+ const pruned=FrameAlignment.prune(neuralState.clips,frame.id);
+ neuralState.draw=null;invalidate();
+ // The selected frame shows the newly aligned endpoint. All independent neural pairs survive.
+ state.selected=state.frames.indexOf(frame);loadAlignmentFrame(frame.id);renderTimeline();jump(startOf(state.selected));refreshAlignment(true);
+ const message=(remember?'Alignment applied':'Previous alignment restored')+' · '+frame.name+'. '+(pruned?pruned+' affected neural pair(s) cleared; regenerate those transitions.':'Other neural pairs unchanged.');
+ alignmentStatus(message);status(message);return true;
+}
+$('openAlignment').onclick=()=>{
+ if(state.exporting||!state.frames.length)return;
+ if(selectAlignmentFrame(state.frames[state.selected].id))document.querySelector('[data-tab="align"]').click();
+};
+$('alignFrame').onchange=e=>{if(!selectAlignmentFrame(Number(e.target.value)))e.target.value=String(alignment.frameId)};
+$('alignReference').onchange=e=>{if(state.exporting)return;alignment.referenceId=e.target.value?Number(e.target.value):null;alignment.referenceKey='';refreshAlignment(true)};
+$('alignView').onchange=()=>{if(!state.exporting){syncAlignmentControls();drawAlignment()}};
+$('alignMix').oninput=()=>{if(!state.exporting){syncAlignmentControls();drawAlignment()}};
+for(const [id,key] of Object.entries(alignInputs)){
+ const change=e=>changeAlignment(key,key==='edge'?e.target.value:Number(e.target.value));
+ if(key==='edge')$(id).onchange=change;else $(id).oninput=change;
+}
+$('applyAlignment').onclick=()=>commitAlignment(alignmentFrame(),alignment.draft);
+$('resetAlignment').onclick=()=>{if(state.exporting||!alignmentFrame())return;alignment.draft=FrameAlignment.normalize(null);syncAlignmentControls();drawAlignment();alignmentStatus(alignmentDirty()?'Reset draft. Apply to restore the original placement.':'Original placement already selected.')};
+$('discardAlignment').onclick=()=>{if(state.exporting||!alignmentFrame())return;alignment.draft=FrameAlignment.normalize(alignmentFrame().alignment);syncAlignmentControls();drawAlignment();alignmentStatus('Draft discarded. Saved placement kept.')};
+$('undoAlignment').onclick=()=>{
+ const undo=alignment.undo,frame=undo&&state.frames.find(f=>f.id===undo.id&&f.alignRev===undo.after);
+ if(!frame||state.exporting||busy)return;if(alignmentDirty()&&!confirm('Undo the last applied alignment and discard the current draft?'))return;
+ commitAlignment(frame,undo.before,false);
+};
+const alignCanvas=$('alignCanvas');
+alignCanvas.addEventListener('pointerdown',e=>{
+ if(state.exporting||busy||!alignmentFrame()||alignment.drag||e.button!==0)return;
+ e.preventDefault();if($('alignView').value==='reference')$('alignView').value='onion';
+ const r=alignCanvas.getBoundingClientRect();if(!r.width||!r.height)return;
+ alignment.drag={id:e.pointerId,x:e.clientX,y:e.clientY,fromX:alignment.draft.x,fromY:alignment.draft.y,w:r.width,h:r.height};
+ try{alignCanvas.setPointerCapture(e.pointerId)}catch{}
+});
+alignCanvas.addEventListener('pointermove',e=>{
+ const d=alignment.drag;if(!d||d.id!==e.pointerId||state.exporting)return;e.preventDefault();
+ alignment.draft=FrameAlignment.normalize({...alignment.draft,x:d.fromX+(e.clientX-d.x)/d.w,y:d.fromY+(e.clientY-d.y)/d.h});
+ syncAlignmentControls();drawAlignment();alignmentStatus(alignmentDirty()?'Unapplied draft. Apply when ready.':'Draft matches the saved placement.');
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])alignCanvas.addEventListener(type,e=>{if(alignment.drag?.id===e.pointerId)endAlignmentDrag()});
 
 initPaint();resize();syncSliders();syncFeedback();syncMaskControls();renderTimeline();render();refreshExportFormats();requestAnimationFrame(tick);
 </script>

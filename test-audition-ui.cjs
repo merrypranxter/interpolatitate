@@ -1,7 +1,7 @@
 // Node UI fixture. Requires @napi-rs/canvas for actual rendered pixel verification.
 const assert=require('node:assert/strict'),fs=require('node:fs'),{createCanvas,ImageData}=require('@napi-rs/canvas');
 const NeuralAudition=require('./neural-audition.js'),NeuralModels=require('./neural-models.js');
-const html=fs.readFileSync('index.html','utf8'),js=html.match(/<script>([\s\S]*)<\/script>/)[1],moduleSource=js.slice(js.indexOf('const audition={'),js.indexOf('initPaint();resize();syncSliders();',js.indexOf('const audition={')));
+const html=fs.readFileSync('index.html','utf8'),js=html.match(/<script>([\s\S]*)<\/script>/)[1],moduleSource=js.slice(js.indexOf('const audition={'),js.indexOf('// Alignment editor: draft',js.indexOf('const audition={')));
 class Element{
  constructor(value=''){this.value=value;this.textContent='';this.dataset={};this.children=[];this.hidden=false;this.disabled=false;this.classList={contains:()=>true,toggle:()=>{}}}
  replaceChildren(){this.children=[];this.value=''}
@@ -36,7 +36,7 @@ async function neuralRequest(sub,type,payload,_transfer,onFrame){
  for(let i=1;i<=payload.count;i++){const rgba=new Uint8ClampedArray(w*h*4);for(let j=0;j<rgba.length;j+=4)rgba.set([...rgb,255],j);onFrame({checkpoint:sub.checkpoint,i,phase:i/(payload.count+1),pixels:rgba.buffer,width:w,height:h,radius,provider:'wasm'})}
  return {checkpoint:sub.checkpoint,width:w,height:h,radius,provider:'wasm'};
 }
-const context={NeuralAudition,NeuralModels,state,neuralState,document,window:{Worker:true,isSecureContext:true},busy:false,$:id=>elements[id],getSegments:()=>[{a:0,b:1,d:2},{a:1,b:2,d:2}],sizeFor:n=>[n,n],makeCanvas:createCanvas,ImageData,cover:(img,w,h)=>{const c=createCanvas(w,h);c.getContext('2d').drawImage(img,0,0,w,h);return c},status:()=>{},stop:()=>{},setLocked:on=>{state.exporting=on},startNeuralWorker,stopNeuralWorker,neuralRequest,chooseNeural:(k,v)=>{neuralState[k]=v},requestAnimationFrame:()=>1,cancelAnimationFrame:()=>{}};
+const context={NeuralAudition,NeuralModels,state,neuralState,document,window:{Worker:true,isSecureContext:true},busy:false,$:id=>elements[id],getSegments:()=>[{a:0,b:1,d:2},{a:1,b:2,d:2}],sizeFor:n=>[n,n],makeCanvas:createCanvas,ImageData,coverFrame:(frame,w,h)=>{const c=createCanvas(w,h);c.getContext('2d').drawImage(frame.img,0,0,w,h);return c},status:()=>{},stop:()=>{},setLocked:on=>{state.exporting=on},startNeuralWorker,stopNeuralWorker,neuralRequest,chooseNeural:(k,v)=>{neuralState[k]=v},requestAnimationFrame:()=>1,cancelAnimationFrame:()=>{}};
 const ui=new Function(...Object.keys(context),moduleSource+';return {audition,refreshAudition,runAudition,drawAudition,auditionView}')(...Object.values(context));
 const pix=id=>Array.from(elements['audition-'+id].getContext('2d').getImageData(96,96,1,1).data);
 (async()=>{

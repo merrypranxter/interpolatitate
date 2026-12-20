@@ -3,7 +3,7 @@ const A=require('./neural-audition.js'),models=require('./neural-models.js');
 const frames=[{id:1,name:'one'},{id:2,name:'two'},{id:3,name:'three'}],segs=[{a:0,b:1,d:2},{a:1,b:2,d:1},{a:2,b:1,d:1},{a:1,b:0,d:2},{a:0,b:1,d:2}];
 const pairs=A.pairs(segs,frames);assert.deepEqual(pairs.map(p=>p.id),['1>2','2>3','3>2','2>1']);
 const config={w:192,h:108,count:3,radius:'standard',aspect:16/9,fit:'contain'},p=A.plan(pairs[0],config);
-assert.notEqual(p.key,A.plan(pairs[1],config).key);assert.notEqual(p.key,A.plan(pairs[0],{...config,fit:'cover'}).key);assert.notEqual(p.key,A.plan(pairs[0],{...config,radius:'wide'}).key);
+assert.notEqual(p.key,A.plan(pairs[1],config).key);pairs[0].a.alignRev=1;assert.notEqual(p.key,A.plan(pairs[0],config).key);delete pairs[0].a.alignRev;assert.notEqual(p.key,A.plan(pairs[0],{...config,fit:'cover'}).key);assert.notEqual(p.key,A.plan(pairs[0],{...config,radius:'wide'}).key);
 assert(A.plan(pairs[0],{...config,w:384,h:384,count:7}).bytes<=A.MAX_BYTES);assert.throws(()=>A.plan(pairs[0],{...config,count:31}));
 for(const count of [3,7])for(let i=0;i<=count+1;i++){const b=A.bracket(count,i/(count+1));assert.equal(b.lo+b.mix,i)}
 assert.deepEqual(A.bracket(3,0),{lo:0,hi:1,mix:0});assert.deepEqual(A.bracket(3,1),{lo:3,hi:4,mix:1});

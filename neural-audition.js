@@ -15,7 +15,7 @@ function plan(pair,{w,h,count,radius,aspect,fit}){
  if(!pair||!Number.isInteger(w)||!Number.isInteger(h)||w<32||h<32||Math.max(w,h)>384||![3,7].includes(count)||!['standard','wide','extreme','auto'].includes(radius))throw Error('Invalid audition settings');
  const bytes=w*h*4*count*IDS.length;
  if(bytes>MAX_BYTES)throw Error('Audition preview exceeds the local cache budget.');
- return {key:JSON.stringify([pair.id,w,h,count,radius,aspect,fit]),pair,w,h,count,radius,bytes};
+ return {key:JSON.stringify([pair.id,pair.a.alignRev||0,pair.b.alignRev||0,w,h,count,radius,aspect,fit]),pair,w,h,count,radius,bytes};
 }
 function dimensions(w,h,radius){
  const target=radius==='extreme'?.25:radius==='wide'?.5:1;
