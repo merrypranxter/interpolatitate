@@ -54,6 +54,10 @@
 <div class="split"><div class="field"><label for="alignView">Comparison</label><select id="alignView"><option value="onion">Onion skin</option><option value="wipe">Split wipe</option><option value="difference">Difference</option><option value="moving">Moving only</option><option value="reference">Reference only</option></select></div><div class="field"><label for="alignMix">Overlay / wipe <output id="alignMixValue">50%</output></label><input id="alignMix" type="range" min="0" max="1" step=".01" value=".5"></div></div>
 <div class="align-viewport"><canvas id="alignCanvas" width="384" height="384" aria-label="Alignment preview; drag to move the selected image"></canvas></div>
 <p class="hint">Drag the moving image, or use the precise controls below. The reference is only an overlay; it never enters the render.</p>
+<div class="field"><label for="alignAutoMode">Automatic alignment</label><select id="alignAutoMode"><option value="similarity">Position, scale &amp; rotation</option><option value="translation">Position only</option></select></div>
+<button id="autoAlignment" class="full" disabled>Suggest alignment</button>
+<button id="cancelAutoAlignment" class="full" style="display:none">Cancel alignment search</button>
+<p class="hint" id="alignAutoStatus" role="status">Compare shared shapes and edges. Suggestions stay in the draft until you apply.</p>
 <div class="split"><div class="field"><label for="alignX">Horizontal <output id="alignXValue">0.0%</output></label><input id="alignX" type="range" min="-.75" max=".75" step=".001" value="0"></div><div class="field"><label for="alignY">Vertical <output id="alignYValue">0.0%</output></label><input id="alignY" type="range" min="-.75" max=".75" step=".001" value="0"></div></div>
 <div class="split"><div class="field"><label for="alignZoom">Scale <output id="alignZoomValue">1.00×</output></label><input id="alignZoom" type="range" min=".5" max="3" step=".005" value="1"></div><div class="field"><label for="alignAngle">Rotate <output id="alignAngleValue">0.0°</output></label><input id="alignAngle" type="range" min="-180" max="180" step=".25" value="0"></div></div>
 <div class="field"><label for="alignEdge">Exposed edges</label><select id="alignEdge"><option value="lock">Cover lock · no empty edges</option><option value="mirror">Mirror fill · keep scale</option><option value="matte">Matte · keep scale</option></select></div>
@@ -761,7 +765,7 @@ $('add').onclick=()=>$('files').click();$('files').onchange=e=>addFiles(e.target
 $('duration').oninput=e=>{const f=state.frames[state.selected];if(!f||state.exporting)return;f.duration=Math.max(.0625,Math.round(Number(e.target.value)*16)/16);e.target.value=f.duration;$('durationValue').textContent=f.duration.toFixed(2)+' s';state.duration=total();refreshTransport()};$('duration').onchange=()=>{renderTimeline();jump(state.time)}
 $('allDuration').onclick=()=>{if(state.exporting)return;const d=state.frames[state.selected]?.duration;if(!d)return;state.frames.forEach(f=>f.duration=d);renderTimeline();jump(state.time)}
 $('reverse').onclick=()=>{if(!state.exporting){state.frames.reverse();select(0)}}
-for(const k of ['cycle','curve','aspect','fit'])$(k).onchange=e=>{if(state.exporting)return;stop();state[k]=k==='aspect'?Number(e.target.value):e.target.value;if(k==='aspect'||k==='fit'){invalidate();resize()}jump(state.time);if(k==='aspect')refreshExportFormats();refreshAudition();refreshAlignment(true)}
+for(const k of ['cycle','curve','aspect','fit'])$(k).onchange=e=>{if(state.exporting)return;stop();state[k]=k==='aspect'?Number(e.target.value):e.target.value;if(k==='aspect'||k==='fit'){invalidate();resize();autoAlignmentStatus()}jump(state.time);if(k==='aspect')refreshExportFormats();refreshAudition();refreshAlignment(true)}
 $('scrub').oninput=e=>{if(!state.exporting){stop();jump(Number(e.target.value)*total())}};$('rewind').onclick=()=>{if(!state.exporting){stop();jump(0)}};
 $('play').onclick=()=>{if(state.frames.length<2||state.exporting)return;if(state.playing)stop();else{stopAudition();if(state.time>=total())jump(0);state.playing=true;lastTime=performance.now();refreshTransport()}};
 function tick(now){if(state.playing&&!state.exporting){const dt=Math.min(.15,(now-lastTime)/1000);lastTime=now;let t=state.time+dt,d=total();if(t>=d){if(state.cycle==='once'){state.time=d;stop()}else state.time=t%d}else state.time=t;render();refreshTransport()}requestAnimationFrame(tick)}
@@ -803,7 +807,7 @@ for(const id of ['resolution','fps','bitrate'])$(id).onchange=refreshExportForma
 $('format').onchange=exportInfo;
 function download(blob,name){const link=document.createElement('a'),url=URL.createObjectURL(blob);link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 $('still').onclick=()=>{if(!state.frames.length||state.exporting)return;stop();render();out.toBlob(blob=>{if(blob)download(blob,'interpolatitate-'+Date.now()+'.png')},'image/png')}
-function setLocked(on,kind="export"){state.exporting=on;if(on){stopAudition();endAlignmentDrag()}for(const el of document.querySelectorAll('.control input,.control select,.control button:not([data-tab]),header button,#scrub,#rewind')){if(el.id!=='cancelExport'&&el.id!=='cancelRecursion'&&el.id!=='cancelNeural'&&el.id!=='cancelAudition')el.disabled=on}if(!on)renderTimeline();$('cancelExport').style.display=on&&kind==='export'?'block':'none';$('cancelRecursion').style.display=on&&kind==='bake'?'block':'none';$('cancelNeural').style.display=on&&kind==='neural'?'block':'none';$('cancelAudition').style.display=on&&kind==='audition'?'block':'none';refreshTransport();refreshFeedbackAvailability();refreshMaskAvailability();refreshAudition();refreshAlignment()}
+function setLocked(on,kind="export"){state.exporting=on;if(on){stopAudition();endAlignmentDrag()}for(const el of document.querySelectorAll('.control input,.control select,.control button:not([data-tab]),header button,#scrub,#rewind')){if(el.id!=='cancelExport'&&el.id!=='cancelRecursion'&&el.id!=='cancelNeural'&&el.id!=='cancelAudition'&&el.id!=='cancelAutoAlignment')el.disabled=on}if(!on)renderTimeline();$('cancelExport').style.display=on&&kind==='export'?'block':'none';$('cancelRecursion').style.display=on&&kind==='bake'?'block':'none';$('cancelNeural').style.display=on&&kind==='neural'?'block':'none';$('cancelAudition').style.display=on&&kind==='audition'?'block':'none';$('cancelAutoAlignment').style.display=on&&kind==='alignment'?'block':'none';refreshTransport();refreshFeedbackAvailability();refreshMaskAvailability();refreshAudition();refreshAlignment()}
 $('cancelExport').onclick=()=>{if(recording){recording.cancelled=true;recording.abort?.();status('Cancelling export…')}};
 $('renderVideo').onclick=async()=>{
  if(state.exporting||busy||state.frames.length<2||!formats.length||formatProbe)return;stop();const old=state.time,d=total(),fps=Number($('fps').value),res=Number($('resolution').value),mime=$('format').value,bitrate=Number($('bitrate').value);const offline=mime.startsWith('offline:');setLocked(true);const job={cancelled:false,offline,abort:null};recording=job;let stream,rec;
@@ -1501,18 +1505,19 @@ for(const button of document.querySelectorAll('[data-use-audition]'))button.oncl
 };
 
 // Alignment editor: draft transforms never enter source normalization until Apply.
-const alignment={frameId:null,referenceId:null,revision:null,listKey:'',draft:FrameAlignment.normalize(null),moving:null,reference:null,referenceKey:'',drag:null,undo:null,serial:0};
+const alignment={frameId:null,referenceId:null,revision:null,listKey:'',draft:FrameAlignment.normalize(null),moving:null,reference:null,referenceKey:'',drag:null,undo:null,serial:0,autoJob:null};
 const alignInputs={alignX:'x',alignY:'y',alignZoom:'zoom',alignAngle:'angle',alignEdge:'edge'};
 function alignmentFrame(){return state.frames.find(f=>f.id===alignment.frameId)}
 function alignmentReference(){return state.frames.find(f=>f.id===alignment.referenceId&&f.id!==alignment.frameId)}
 function alignmentDirty(){const f=alignmentFrame();return !!f&&!FrameAlignment.same(f.alignment,alignment.draft)}
 function alignmentStatus(message){$('alignStatus').textContent=message}
+function autoAlignmentStatus(message='Compare shared shapes and edges. Suggestions stay in the draft until you apply.'){$('alignAutoStatus').textContent=message}
 function endAlignmentDrag(){
  const drag=alignment.drag;alignment.drag=null;
  if(drag){const c=$('alignCanvas');try{if(c.hasPointerCapture(drag.id))c.releasePointerCapture(drag.id)}catch{}}
 }
 function loadAlignmentFrame(id){
- endAlignmentDrag();const f=state.frames.find(f=>f.id===id);
+ endAlignmentDrag();autoAlignmentStatus();const f=state.frames.find(f=>f.id===id);
  alignment.frameId=f?.id??null;alignment.revision=f?.alignRev||0;alignment.draft=FrameAlignment.normalize(f?.alignment);alignment.referenceKey='';
  if(!f)alignment.referenceId=null;
  else if(!state.frames.some(r=>r.id===alignment.referenceId&&r.id!==f.id)){const i=state.frames.indexOf(f);alignment.referenceId=state.frames[i-1]?.id??state.frames[i+1]?.id??null}
@@ -1547,6 +1552,10 @@ function syncAlignmentControls(){
  const f=alignmentFrame(),ref=alignmentReference(),locked=state.exporting||busy,dirty=alignmentDirty();
  $('openAlignment').disabled=locked||!state.frames.length;
  $('alignFrame').disabled=locked||!f;$('alignReference').disabled=locked||state.frames.length<2;
+ const autoAvailable=!!window.Worker&&window.isSecureContext;
+ $('alignAutoMode').disabled=$('autoAlignment').disabled=locked||!f||!ref||!autoAvailable;
+ $('cancelAutoAlignment').disabled=!alignment.autoJob||alignment.autoJob.cancelled;
+ if(!autoAvailable)autoAlignmentStatus('Automatic alignment requires HTTPS and background worker support. Manual alignment still works.');
  $('alignView').disabled=locked||!ref;$('alignMix').disabled=locked||!ref||!['onion','wipe'].includes($('alignView').value);
  for(const [id,key] of Object.entries(alignInputs)){$(id).disabled=locked||!f;$(id).value=String(alignment.draft[key])}
  $('alignXValue').textContent=(alignment.draft.x*100).toFixed(1)+'%';
@@ -1584,9 +1593,44 @@ function drawAlignment(){
 }
 function changeAlignment(key,value){
  if(state.exporting||!alignmentFrame())return;
- alignment.draft=FrameAlignment.normalize({...alignment.draft,[key]:value});syncAlignmentControls();drawAlignment();
+ autoAlignmentStatus();alignment.draft=FrameAlignment.normalize({...alignment.draft,[key]:value});syncAlignmentControls();drawAlignment();
  alignmentStatus(alignmentDirty()?'Unapplied draft. Apply to update the keyframe and affected neural pairs.':'Draft matches the saved alignment.');
 }
+async function runAutoAlignment(){
+ const f=alignmentFrame(),ref=alignmentReference();
+ if(state.exporting||busy||!f||!ref||!window.Worker||!window.isSecureContext||alignment.autoJob)return;
+ stop();endAlignmentDrag();
+ const initial={...alignment.draft},fit=state.fit,aspect=state.aspect,mode=$('alignAutoMode').value;
+ const frameToken=FrameAlignment.token(f),refToken=FrameAlignment.token(ref);
+ const job={cancelled:false,serial:0,pending:null,worker:null,onProgress:autoAlignmentStatus};
+ alignment.autoJob=job;setLocked(true,'alignment');autoAlignmentStatus('Preparing small registration previews…');
+ try{
+  const iw=f.img.naturalWidth||f.img.width,ih=f.img.naturalHeight||f.img.height;
+  const scale=Math.min(1,224/Math.max(iw,ih)),sw=Math.max(1,Math.round(iw*scale)),sh=Math.max(1,Math.round(ih*scale));
+  if(sw<8||sh<8)throw Error('Moving image is too narrow for automatic alignment.');
+  const raw=makeCanvas(sw,sh),ctx=raw.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingQuality='high';ctx.drawImage(f.img,0,0,sw,sh);
+  const moving=ctx.getImageData(0,0,sw,sh).data;
+  const [w,h]=sizeFor(144),refCanvas=coverFrame(ref,w,h),target=refCanvas.getContext('2d').getImageData(0,0,w,h).data;
+  const source={w:sw,h:sh,iw,ih,pixels:moving.buffer};
+  const reference={w,h,iw:ref.img.naturalWidth||ref.img.width,ih:ref.img.naturalHeight||ref.img.height,alignment:ref.alignment||null,pixels:target.buffer};
+  startNeuralWorker(job,'auto-align-worker.js');
+  const result=await neuralRequest(job,'align',{source,reference,fit,initial,mode},[moving.buffer,target.buffer]);
+  if(job.cancelled)throw Error('Cancelled');
+  if(alignmentFrame()!==f||alignmentReference()!==ref||FrameAlignment.token(f)!==frameToken||FrameAlignment.token(ref)!==refToken||state.fit!==fit||state.aspect!==aspect||!FrameAlignment.same(initial,alignment.draft))throw Error('The images or placement changed; run the search again.');
+  if(result.kind==='suggestion'){
+   const t=result.transform;
+   if(!t||![t.x,t.y,t.zoom,t.angle].every(Number.isFinite)||t.edge!==initial.edge)throw Error('Invalid registration result.');
+   alignment.draft=FrameAlignment.normalize(t);
+   const confidence=result.confidence==='strong'?'Strong':result.confidence==='ambiguous'?'Ambiguous':'Tentative';
+   const details=Number.isFinite(result.before)&&Number.isFinite(result.after)?' · structure score '+(result.before<=-2?'no overlap':result.before.toFixed(2))+' → '+result.after.toFixed(2)+' · '+Math.round(result.overlap*100)+'% real overlap':'';
+   autoAlignmentStatus(confidence+' match'+details+'. Preview only; Apply or Discard.');
+   alignmentStatus('Suggested draft. Check the overlay before applying.');
+  }else autoAlignmentStatus(result.reason||'No reliable alignment found. Draft unchanged.');
+ }catch(e){autoAlignmentStatus(job.cancelled?'Alignment cancelled. Draft unchanged.':(e.message||String(e))+' Draft unchanged.')}
+ finally{stopNeuralWorker(job,'Alignment finished');alignment.autoJob=null;setLocked(false);syncAlignmentControls();drawAlignment()}
+}
+$('autoAlignment').onclick=runAutoAlignment;
+$('cancelAutoAlignment').onclick=()=>{const job=alignment.autoJob;if(job){job.cancelled=true;stopNeuralWorker(job);$('cancelAutoAlignment').disabled=true}};
 function commitAlignment(frame,draft,remember=true){
  if(state.exporting||busy||!frame||FrameAlignment.same(frame.alignment,draft))return false;
  stop();endAlignmentDrag();
@@ -1606,7 +1650,7 @@ $('openAlignment').onclick=()=>{
  if(selectAlignmentFrame(state.frames[state.selected].id))document.querySelector('[data-tab="align"]').click();
 };
 $('alignFrame').onchange=e=>{if(!selectAlignmentFrame(Number(e.target.value)))e.target.value=String(alignment.frameId)};
-$('alignReference').onchange=e=>{if(state.exporting)return;alignment.referenceId=e.target.value?Number(e.target.value):null;alignment.referenceKey='';refreshAlignment(true)};
+$('alignReference').onchange=e=>{if(state.exporting)return;alignment.referenceId=e.target.value?Number(e.target.value):null;alignment.referenceKey='';autoAlignmentStatus();refreshAlignment(true)};
 $('alignView').onchange=()=>{if(!state.exporting){syncAlignmentControls();drawAlignment()}};
 $('alignMix').oninput=()=>{if(!state.exporting){syncAlignmentControls();drawAlignment()}};
 for(const [id,key] of Object.entries(alignInputs)){
@@ -1614,8 +1658,8 @@ for(const [id,key] of Object.entries(alignInputs)){
  if(key==='edge')$(id).onchange=change;else $(id).oninput=change;
 }
 $('applyAlignment').onclick=()=>commitAlignment(alignmentFrame(),alignment.draft);
-$('resetAlignment').onclick=()=>{if(state.exporting||!alignmentFrame())return;alignment.draft=FrameAlignment.normalize(null);syncAlignmentControls();drawAlignment();alignmentStatus(alignmentDirty()?'Reset draft. Apply to restore the original placement.':'Original placement already selected.')};
-$('discardAlignment').onclick=()=>{if(state.exporting||!alignmentFrame())return;alignment.draft=FrameAlignment.normalize(alignmentFrame().alignment);syncAlignmentControls();drawAlignment();alignmentStatus('Draft discarded. Saved placement kept.')};
+$('resetAlignment').onclick=()=>{if(state.exporting||!alignmentFrame())return;autoAlignmentStatus();alignment.draft=FrameAlignment.normalize(null);syncAlignmentControls();drawAlignment();alignmentStatus(alignmentDirty()?'Reset draft. Apply to restore the original placement.':'Original placement already selected.')};
+$('discardAlignment').onclick=()=>{if(state.exporting||!alignmentFrame())return;autoAlignmentStatus();alignment.draft=FrameAlignment.normalize(alignmentFrame().alignment);syncAlignmentControls();drawAlignment();alignmentStatus('Draft discarded. Saved placement kept.')};
 $('undoAlignment').onclick=()=>{
  const undo=alignment.undo,frame=undo&&state.frames.find(f=>f.id===undo.id&&f.alignRev===undo.after);
  if(!frame||state.exporting||busy)return;if(alignmentDirty()&&!confirm('Undo the last applied alignment and discard the current draft?'))return;
@@ -1631,7 +1675,7 @@ alignCanvas.addEventListener('pointerdown',e=>{
 });
 alignCanvas.addEventListener('pointermove',e=>{
  const d=alignment.drag;if(!d||d.id!==e.pointerId||state.exporting)return;e.preventDefault();
- alignment.draft=FrameAlignment.normalize({...alignment.draft,x:d.fromX+(e.clientX-d.x)/d.w,y:d.fromY+(e.clientY-d.y)/d.h});
+ autoAlignmentStatus();alignment.draft=FrameAlignment.normalize({...alignment.draft,x:d.fromX+(e.clientX-d.x)/d.w,y:d.fromY+(e.clientY-d.y)/d.h});
  syncAlignmentControls();drawAlignment();alignmentStatus(alignmentDirty()?'Unapplied draft. Apply when ready.':'Draft matches the saved placement.');
 });
 for(const type of ['pointerup','pointercancel','lostpointercapture'])alignCanvas.addEventListener(type,e=>{if(alignment.drag?.id===e.pointerId)endAlignmentDrag()});

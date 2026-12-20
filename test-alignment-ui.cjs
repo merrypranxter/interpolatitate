@@ -7,14 +7,14 @@ class Element{
  replaceChildren(){this.children=[];this.value=''}append(o){this.children.push(o);if(this.children.length===1)this.value=o.value}
  click(){this.onclick?.()}
 }
-const ids=['alignFrame','alignReference','alignView','alignMix','alignMixValue','alignX','alignXValue','alignY','alignYValue','alignZoom','alignZoomValue','alignAngle','alignAngleValue','alignEdge','alignCoverage','alignStatus','applyAlignment','resetAlignment','discardAlignment','undoAlignment','openAlignment','align'];
+const ids=['alignFrame','alignReference','alignView','alignMix','alignMixValue','alignX','alignXValue','alignY','alignYValue','alignZoom','alignZoomValue','alignAngle','alignAngleValue','alignEdge','alignCoverage','alignStatus','alignAutoMode','autoAlignment','cancelAutoAlignment','alignAutoStatus','applyAlignment','resetAlignment','discardAlignment','undoAlignment','openAlignment','align'];
 const el=Object.fromEntries(ids.map(id=>[id,new Element()]));el.alignView.value='onion';el.alignMix.value='.5';
 const alignmentCanvas=createCanvas(384,384);alignmentCanvas.listeners={};alignmentCanvas.addEventListener=(type,fn)=>alignmentCanvas.listeners[type]=fn;alignmentCanvas.getBoundingClientRect=()=>({width:384,height:384});alignmentCanvas.setPointerCapture=()=>{};alignmentCanvas.hasPointerCapture=()=>false;el.alignCanvas=alignmentCanvas;
 function solid(color){const c=createCanvas(96,96),ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,96,96);return c}
 const state={frames:[{id:1,name:'first',img:solid('red')},{id:2,name:'second',img:solid('blue')},{id:3,name:'third',img:solid('green')}],selected:0,aspect:1,fit:'cover',exporting:false};
 let statusText='',invalidations=0,rendered=0,tab='sequence';
 const neuralState={clips:new Map(),draw:{},active:true};
-const context={FrameAlignment,state,neuralState,busy:false,$:id=>el[id],makeCanvas:createCanvas,sizeFor:n=>[n,n],document:{createElement:()=>new Element(),querySelector:()=>({click(){tab='align'}})},status:m=>statusText=m,stop:()=>{},invalidate:()=>invalidations++,renderTimeline:()=>rendered++,jump:()=>{},startOf:i=>i*2,confirm:()=>true};
+const context={window:{Worker:true,isSecureContext:true},FrameAlignment,state,neuralState,busy:false,$:id=>el[id],makeCanvas:createCanvas,sizeFor:n=>[n,n],document:{createElement:()=>new Element(),querySelector:()=>({click(){tab='align'}})},status:m=>statusText=m,stop:()=>{},invalidate:()=>invalidations++,renderTimeline:()=>rendered++,jump:()=>{},startOf:i=>i*2,confirm:()=>true};
 const ui=new Function(...Object.keys(context),source+';return {alignment,refreshAlignment,selectAlignmentFrame,changeAlignment,commitAlignment,pairKey,coverFrame,drawAlignment}')(...Object.values(context));
 ui.refreshAlignment(true);assert.equal(el.alignFrame.value,'1');assert.equal(el.alignReference.value,'2');
 const beforeKey=ui.pairKey(state.frames[0],state.frames[1]),unaffected=ui.pairKey(state.frames[1],state.frames[2]);neuralState.clips.set(beforeKey+'|rife49','affected');neuralState.clips.set(unaffected+'|rife49','kept');
